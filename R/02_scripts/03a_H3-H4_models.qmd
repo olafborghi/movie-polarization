@@ -1,0 +1,132 @@
+---
+title: "Movie analysis: RQ2, H3 and H4 models (within-audience polarization)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)       # paths relative to the project root
+  library(tidyverse)  # dplyr, ggplot2 and friends
+})
+
+source(here("02_scripts", "_helpers.R"))
+```
+
+```{r directories, include=FALSE}
+data_dir  <- here("01_data", "analysis")
+model_dir <- here("03_output", "models", "RQ2")
+
+dir.create(model_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+```{r load-data}
+load(here(data_dir, "contro_dat.RData"))
+```
+
+# RQ2: Is polarization of movie review scores within the general audience associated with the morality of a movie and its reviews?
+
+## H3: The moral language of a movie script (liberal vs. conservative) predicts the polarization of audience scores
+
+Linear models of controversiality on the linear and quadratic term of the movie script morality (Table S7).
+
+### M3.1A Score
+
+```{r}
+m3.1a_score <- lm(z_H_contro ~ z_movie_liberal_vs_conservative_score +  I(z_movie_liberal_vs_conservative_score^2),
+                  data = contro_dat_z)
+summary(m3.1a_score)
+
+saveRDS(m3.1a_score, here(model_dir, "m3.1a_score.rds"))
+rm(m3.1a_score); invisible(gc())
+```
+
+### M3.1A Sentiment
+
+```{r}
+m3.1a_sentiment <- lm(z_H_contro ~ z_movie_liberal_vs_conservative_sentiment + I(z_movie_liberal_vs_conservative_sentiment^2),
+                      data = contro_dat_z)
+summary(m3.1a_sentiment)
+
+saveRDS(m3.1a_sentiment, here(model_dir, "m3.1a_sentiment.rds"))
+rm(m3.1a_sentiment); invisible(gc())
+```
+
+### M3.1B Score
+
+```{r}
+m3.1b_score <- lm(z_H_contro ~ z_movie_liberal_vs_conservative_score + I(z_movie_liberal_vs_conservative_score^2) + z_plot_complexity + z_language_complexity, data = contro_dat_z)
+summary(m3.1b_score)
+
+saveRDS(m3.1b_score, here(model_dir, "m3.1b_score.rds"))
+rm(m3.1b_score); invisible(gc())
+```
+
+### M3.1B Sentiment
+
+```{r}
+m3.1b_sentiment <- lm(z_H_contro ~ z_movie_liberal_vs_conservative_sentiment +
+                        I(z_movie_liberal_vs_conservative_sentiment^2) + z_plot_complexity + z_language_complexity,
+                      data = contro_dat_z)
+summary(m3.1b_sentiment)
+
+saveRDS(m3.1b_sentiment, here(model_dir, "m3.1b_sentiment.rds"))
+rm(m3.1b_sentiment); invisible(gc())
+```
+
+## H4: The variance of movie reviews' moral language (liberal vs. conservative) predicts the polarization of audience scores
+
+Linear models of controversiality on the within-movie variance of the review morality (Table S8).
+
+### M4.1A Score
+
+```{r}
+m4.1a_score <- lm(z_H_contro ~ z_var_review_liberal_vs_conservative_score, data = contro_dat_z)
+summary(m4.1a_score)
+
+saveRDS(m4.1a_score, here(model_dir, "m4.1a_score.rds"))
+rm(m4.1a_score); invisible(gc())
+```
+
+### M4.1A Sentiment
+
+```{r}
+m4.1a_sentiment <- lm(z_H_contro ~ z_var_review_liberal_vs_conservative_sentiment, data = contro_dat_z)
+summary(m4.1a_sentiment)
+
+saveRDS(m4.1a_sentiment, here(model_dir, "m4.1a_sentiment.rds"))
+rm(m4.1a_sentiment); invisible(gc())
+```
+
+### M4.1B Score
+
+```{r}
+m4.1b_score <- lm(z_H_contro ~ z_var_review_liberal_vs_conservative_score + z_plot_complexity + z_language_complexity, data = contro_dat_z)
+summary(m4.1b_score)
+
+saveRDS(m4.1b_score, here(model_dir, "m4.1b_score.rds"))
+rm(m4.1b_score); invisible(gc())
+```
+
+### M4.1B Sentiment
+
+```{r}
+m4.1b_sentiment <- lm(z_H_contro ~ z_var_review_liberal_vs_conservative_sentiment + z_plot_complexity + z_language_complexity, data = contro_dat_z)
+summary(m4.1b_sentiment)
+
+saveRDS(m4.1b_sentiment, here(model_dir, "m4.1b_sentiment.rds"))
+rm(m4.1b_sentiment); invisible(gc())
+```

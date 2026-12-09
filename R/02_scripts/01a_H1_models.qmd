@@ -1,0 +1,281 @@
+---
+title: "Movie analysis: RQ1, H1 models (movie script morality)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)       # paths relative to the project root
+  library(tidyverse)  # dplyr, ggplot2 and friends
+  library(lme4)       # linear mixed models
+  library(lmerTest)   # p-values for linear mixed models (Satterthwaite)
+})
+
+source(here("02_scripts", "_helpers.R"))
+```
+
+```{r directories, include=FALSE}
+data_dir  <- here("01_data", "analysis")
+model_dir <- here("03_output", "models", "RQ1")
+
+dir.create(model_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+```{r load-data}
+load(here(data_dir, "movie_dat.RData"))
+load(here(data_dir, "review_dat.RData"))
+```
+
+Reviewer type (audience or critic) is dummy-coded with audiences as the reference category.
+
+```{r}
+review_dat_z <- review_dat_z %>%
+  mutate(reviewer_type = factor(reviewer_type,
+                         levels = c("audience", "critics")))
+
+contrasts(review_dat_z$reviewer_type)
+```
+
+# RQ1: Are differences between critics' and audiences' review scores associated with the moral language used in movie scripts and their reviews?
+
+## Baseline models (critic-audience difference)
+
+### M0.1: movie level
+
+```{r}
+m0.1 <- lm(sd_RTcritic_audience_diff ~ 1, data = movie_dat_z)
+summary(m0.1)
+
+saveRDS(m0.1, here(model_dir, "m0.1.rds"))
+rm(m0.1); invisible(gc())
+```
+
+### M0.2: review level
+
+```{r}
+m0.2 <- lmer(z_normalized_rating ~
+               reviewer_type +
+               (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+summary(m0.2)
+
+saveRDS(m0.2, here(model_dir, "m0.2.rds"))
+rm(m0.2); invisible(gc())
+```
+
+## H1: The moral language of a movie script (liberal vs. conservative) predicts differences in critic vs. audience scores (beyond the effects of movie complexity)
+
+### M1.1: linear models (movie level, Table S1)
+
+#### M1.1A Score
+
+```{r}
+m1.1a_score <- lm(z_RTcritic_audience_diff ~ z_movie_liberal_vs_conservative_score, data = movie_dat_z)
+summary(m1.1a_score)
+
+saveRDS(m1.1a_score, here(model_dir, "m1.1a_score.rds"))
+rm(m1.1a_score); invisible(gc())
+```
+
+#### M1.1A Sentiment
+
+```{r}
+m1.1a_sentiment <- lm(z_RTcritic_audience_diff ~ z_movie_liberal_vs_conservative_sentiment, data = movie_dat_z)
+summary(m1.1a_sentiment)
+
+saveRDS(m1.1a_sentiment, here(model_dir, "m1.1a_sentiment.rds"))
+rm(m1.1a_sentiment); invisible(gc())
+```
+
+#### M1.1B Score
+
+```{r}
+m1.1b_score <- lm(z_RTcritic_audience_diff ~ z_movie_liberal_vs_conservative_score +
+                    z_plot_complexity + z_language_complexity, data = movie_dat_z)
+summary(m1.1b_score)
+
+saveRDS(m1.1b_score, here(model_dir, "m1.1b_score.rds"))
+rm(m1.1b_score); invisible(gc())
+```
+
+#### M1.1B Sentiment
+
+```{r}
+m1.1b_sentiment <- lm(z_RTcritic_audience_diff ~ z_movie_liberal_vs_conservative_sentiment +
+                    z_plot_complexity + z_language_complexity, data = movie_dat_z)
+summary(m1.1b_sentiment)
+
+saveRDS(m1.1b_sentiment, here(model_dir, "m1.1b_sentiment.rds"))
+rm(m1.1b_sentiment); invisible(gc())
+```
+
+### M1.2: linear mixed models (review level, Table S2)
+
+#### M1.2A Score
+
+```{r}
+m1.2a_score <- lmer(z_normalized_rating ~
+                                z_movie_liberal_vs_conservative_score * reviewer_type +
+                      (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+
+summary(m1.2a_score)
+
+saveRDS(m1.2a_score, here(model_dir, "m1.2a_score.rds"))
+rm(m1.2a_score); invisible(gc())
+```
+
+#### M1.2A Sentiment
+
+```{r}
+# the default optimizer raised a convergence warning (max|grad| slightly above tolerance), so the model is fitted with bobyqa
+m1.2a_sentiment <- lmer(z_normalized_rating ~ z_movie_liberal_vs_conservative_sentiment * reviewer_type +
+                      (reviewer_type | rotten_id), REML = TRUE,
+                      control = lmerControl(optimizer = "bobyqa"), data = review_dat_z)
+
+summary(m1.2a_sentiment)
+
+saveRDS(m1.2a_sentiment, here(model_dir, "m1.2a_sentiment.rds"))
+rm(m1.2a_sentiment); invisible(gc())
+```
+
+#### M1.2B Score
+
+```{r}
+m1.2b_score <- lmer(z_normalized_rating ~ z_movie_liberal_vs_conservative_score * reviewer_type +
+                      (reviewer_type | rotten_id) + z_plot_complexity + z_language_complexity , REML = TRUE, data = review_dat_z)
+
+summary(m1.2b_score)
+
+saveRDS(m1.2b_score, here(model_dir, "m1.2b_score.rds"))
+rm(m1.2b_score); invisible(gc())
+```
+
+#### M1.2B Sentiment
+
+```{r}
+m1.2b_sentiment <- lmer(z_normalized_rating ~ z_movie_liberal_vs_conservative_sentiment * reviewer_type +
+                          z_plot_complexity + z_language_complexity +
+                          (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+
+summary(m1.2b_sentiment)
+
+saveRDS(m1.2b_sentiment, here(model_dir, "m1.2b_sentiment.rds"))
+rm(m1.2b_sentiment); invisible(gc())
+```
+
+## Preliminary models: overall (summed) movie morality
+
+### P1.1: linear models (movie level, Table S3)
+
+#### P1.1A Score
+
+```{r}
+p1.1a_score <- lm(z_RTcritic_audience_diff ~ z_movie_moral_score_total, data = movie_dat_z)
+summary(p1.1a_score)
+
+saveRDS(p1.1a_score, here(model_dir, "p1.1a_score.rds"))
+rm(p1.1a_score); invisible(gc())
+```
+
+#### P1.1A Sentiment
+
+```{r}
+p1.1a_sentiment <- lm(z_RTcritic_audience_diff ~ z_movie_moral_sentiment_total, data = movie_dat_z)
+summary(p1.1a_sentiment)
+
+saveRDS(p1.1a_sentiment, here(model_dir, "p1.1a_sentiment.rds"))
+rm(p1.1a_sentiment); invisible(gc())
+```
+
+#### P1.1B Score
+
+```{r}
+p1.1b_score <- lm(z_RTcritic_audience_diff ~ z_movie_moral_score_total +
+                    z_plot_complexity + z_language_complexity, data = movie_dat_z)
+summary(p1.1b_score)
+
+saveRDS(p1.1b_score, here(model_dir, "p1.1b_score.rds"))
+rm(p1.1b_score); invisible(gc())
+```
+
+#### P1.1B Sentiment
+
+```{r}
+p1.1b_sentiment <- lm(z_RTcritic_audience_diff ~ z_movie_moral_sentiment_total +
+                        z_plot_complexity + z_language_complexity, data = movie_dat_z)
+summary(p1.1b_sentiment)
+
+saveRDS(p1.1b_sentiment, here(model_dir, "p1.1b_sentiment.rds"))
+rm(p1.1b_sentiment); invisible(gc())
+```
+
+### P1.2: linear mixed models (review level, Table S4)
+
+#### P1.2A Score
+
+```{r}
+p1.2a_score <- lmer(z_normalized_rating ~
+                      z_movie_moral_score_total * reviewer_type +
+                      (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+
+summary(p1.2a_score)
+
+saveRDS(p1.2a_score, here(model_dir, "p1.2a_score.rds"))
+rm(p1.2a_score); invisible(gc())
+```
+
+#### P1.2A Sentiment
+
+```{r}
+# the default optimizer raised a convergence warning (max|grad| slightly above tolerance), so the model is fitted with bobyqa
+p1.2a_sentiment <- lmer(z_normalized_rating ~
+                      z_movie_moral_sentiment_total * reviewer_type +
+                      (reviewer_type | rotten_id), REML = TRUE,
+                      control = lmerControl(optimizer = "bobyqa"), data = review_dat_z)
+
+summary(p1.2a_sentiment)
+
+saveRDS(p1.2a_sentiment, here(model_dir, "p1.2a_sentiment.rds"))
+rm(p1.2a_sentiment); invisible(gc())
+```
+
+#### P1.2B Score
+
+```{r}
+p1.2b_score <- lmer(z_normalized_rating ~
+                      z_movie_moral_score_total * reviewer_type +
+                      z_plot_complexity + z_language_complexity +
+                      (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+
+summary(p1.2b_score)
+
+saveRDS(p1.2b_score, here(model_dir, "p1.2b_score.rds"))
+rm(p1.2b_score); invisible(gc())
+```
+
+#### P1.2B Sentiment
+
+```{r}
+p1.2b_sentiment <- lmer(z_normalized_rating ~
+                          z_movie_moral_sentiment_total * reviewer_type +
+                          z_plot_complexity + z_language_complexity +
+                          (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+
+summary(p1.2b_sentiment)
+
+saveRDS(p1.2b_sentiment, here(model_dir, "p1.2b_sentiment.rds"))
+rm(p1.2b_sentiment); invisible(gc())
+```

@@ -1,0 +1,46 @@
+item,output_file,script
+Figure 1 (top panels),03_output/figures/RQ1/m0.grid.svg; 03_output/figures/RQ1/m0.grid.png,02_scripts/01b_H1_figures_tables.qmd
+Figure 1 (word clouds),no code here,
+Figure 2,03_output/figures/RQ1/m1.lm.grid.svg; 03_output/figures/RQ1/m1.lm.grid.png,02_scripts/01b_H1_figures_tables.qmd
+Figure 3,03_output/figures/RQ1/m1.lmm.grid.svg; 03_output/figures/RQ1/m1.lmm.grid.png,02_scripts/01b_H1_figures_tables.qmd
+Figure 4,03_output/figures/RQ1/m2.lmm.grid.svg; 03_output/figures/RQ1/m2.lmm.grid.png,02_scripts/02b_H2_figures_tables.qmd
+Table 1,"no code here (summary of the main models, with estimates from Tables S1, S2 and S5)",
+Table S1,03_output/tables/RQ1/m1.1_table.docx; 03_output/tables/RQ1/m1.1_table.csv,02_scripts/01b_H1_figures_tables.qmd
+Table S2,03_output/tables/RQ1/m1.2_table.docx; 03_output/tables/RQ1/m1.2_table.csv,02_scripts/01b_H1_figures_tables.qmd
+Figure S1,no code here,
+Table S3,03_output/tables/RQ1/p1.1_table.docx; 03_output/tables/RQ1/p1.1_table.csv,02_scripts/01b_H1_figures_tables.qmd
+Table S4,03_output/tables/RQ1/p1.2_table.docx; 03_output/tables/RQ1/p1.2_table.csv,02_scripts/01b_H1_figures_tables.qmd
+Figure S2,03_output/figures/RQ1/p1.lm.grid.svg; 03_output/figures/RQ1/p1.lm.grid.png,02_scripts/01b_H1_figures_tables.qmd
+Figure S3,03_output/figures/RQ1/p1.lmm.grid.svg; 03_output/figures/RQ1/p1.lmm.grid.png,02_scripts/01b_H1_figures_tables.qmd
+Table S5,03_output/tables/RQ1/m2.1_table.docx; 03_output/tables/RQ1/m2.1_table.csv,02_scripts/02b_H2_figures_tables.qmd
+Table S6,03_output/tables/RQ1/p2.1_table.docx; 03_output/tables/RQ1/p2.1_table.csv,02_scripts/02b_H2_figures_tables.qmd
+Figure S4,03_output/figures/RQ1/p2.lmm.grid.svg; 03_output/figures/RQ1/p2.lmm.grid.png,02_scripts/02b_H2_figures_tables.qmd
+Table S7,03_output/tables/RQ2/m3.1_table.docx; 03_output/tables/RQ2/m3.1_table.csv,02_scripts/03b_H3-H4_figures_tables.qmd
+Figure S5,03_output/figures/RQ2/m3.1_grid.svg; 03_output/figures/RQ2/m3.1_grid.png; 03_output/figures/RQ2/m3.1_grid_1387x1156.png,02_scripts/03b_H3-H4_figures_tables.qmd
+Table S8,03_output/tables/RQ2/m4.1_table.docx; 03_output/tables/RQ2/m4.1_table.csv,02_scripts/03b_H3-H4_figures_tables.qmd
+Figure S6,03_output/figures/RQ2/m4.1_grid.svg; 03_output/figures/RQ2/m4.1_grid.png,02_scripts/03b_H3-H4_figures_tables.qmd
+Table S9,03_output/tables/RQ3/m5.1_table.docx; 03_output/tables/RQ3/m5.1_table.csv,02_scripts/04b_H5-H6_tables.qmd
+Table S10,03_output/tables/RQ3/m5.2_table.docx; 03_output/tables/RQ3/m5.2_table.csv,02_scripts/04b_H5-H6_tables.qmd
+Table S11,03_output/tables/RQ3/m6.1_table.docx; 03_output/tables/RQ3/m6.1_table.csv,02_scripts/04b_H5-H6_tables.qmd
+Figure S7,no code here (flow chart; the sample sizes are printed by 02_scripts/00_preparations.qmd),
+Table S12,no code here (overview of hypotheses and models),
+Table S13,03_output/tables/robustness/r1.1_table.docx; 03_output/tables/robustness/r1.1_table.csv,02_scripts/05a_RQ1_robustness_models.qmd
+Table S14,03_output/tables/robustness/r1.2_table.docx; 03_output/tables/robustness/r1.2_table.csv,02_scripts/05a_RQ1_robustness_models.qmd
+Table S15,03_output/tables/robustness/r2.1_table.docx; 03_output/tables/robustness/r2.1_table.csv,02_scripts/05a_RQ1_robustness_models.qmd
+Table S16,03_output/tables/robustness/r5.1_table.docx; 03_output/tables/robustness/r5.1_table.csv,02_scripts/05b_RQ3_robustness_models.qmd
+Table S17,03_output/tables/robustness/r5.2_table.docx; 03_output/tables/robustness/r5.2_table.csv,02_scripts/05b_RQ3_robustness_models.qmd
+Table S18,03_output/tables/robustness/r6.1_table.docx; 03_output/tables/robustness/r6.1_table.csv,02_scripts/05b_RQ3_robustness_models.qmd
+Table S19,03_output/tables/followup/f1_table.docx; 03_output/tables/followup/f1_table.csv,02_scripts/06a_followup_models.qmd
+Figure S8,03_output/figures/followup/f1.grid.svg; 03_output/figures/followup/f1.grid.png,02_scripts/06a_followup_models.qmd
+Figure S9,no code here,
+not numbered: baseline model M0.1 (Results text),03_output/tables/RQ1/m0.1_table.docx; 03_output/tables/RQ1/m0.1_table.csv,02_scripts/01b_H1_figures_tables.qmd
+not numbered: baseline model M0.2 (Results text),03_output/tables/RQ1/m0.2_table.docx; 03_output/tables/RQ1/m0.2_table.csv,02_scripts/01b_H1_figures_tables.qmd
+not numbered: simple slopes of M1.2A (Results text),03_output/tables/RQ1/m1.2a_slopes_table.docx; 03_output/tables/RQ1/m1.2a_slopes_table.csv,02_scripts/01b_H1_figures_tables.qmd
+not numbered: simple slopes of P1.2A,03_output/tables/RQ1/p1.2a_slopes_table.docx; 03_output/tables/RQ1/p1.2a_slopes_table.csv,02_scripts/01b_H1_figures_tables.qmd
+not numbered: simple slopes of M2.1A (Results text),03_output/tables/RQ1/m2.1a_slopes_table.docx; 03_output/tables/RQ1/m2.1a_slopes_table.csv,02_scripts/02b_H2_figures_tables.qmd
+not numbered: simple slopes of P2.1A,03_output/tables/RQ1/p2.1a_slopes_table.docx; 03_output/tables/RQ1/p2.1a_slopes_table.csv,02_scripts/02b_H2_figures_tables.qmd
+not numbered: review language of critics vs. audiences P2.0A (Results text),printed in 02_scripts/02a_H2_models.html (models in 03_output/models/RQ1/p2.0a_*.rds),02_scripts/02a_H2_models.qmd
+not numbered: correlation of the two plot complexity measures (Methods text),printed in 02_scripts/05a_RQ1_robustness_models.html,02_scripts/05a_RQ1_robustness_models.qmd
+not numbered: sample sizes (Methods text and Figure S7),printed in 02_scripts/00_preparations.html,02_scripts/00_preparations.qmd
+not numbered: descriptive correlation plot,03_output/figures/descriptives/correlation_plot.png,02_scripts/00_preparations.qmd
+not numbered: example movies (strongly liberal or conservative; controversial or not),03_output/tables/descriptives/exemplary_*.docx; 03_output/tables/descriptives/exemplary_*.csv,02_scripts/00_preparations.qmd

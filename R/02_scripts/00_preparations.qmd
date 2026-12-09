@@ -1,0 +1,652 @@
+---
+title: "Movie analysis: Data preparation, descriptives and data checks"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)          # paths relative to the project root
+  library(tidyverse)     # dplyr, tidyr, ggplot2 and friends
+  library(datawizard)    # standardize()
+  library(modelsummary)  # datasummary_skim()
+  library(tinytable)     # tables
+  library(pandoc)        # docx export of tables
+  library(hrbrthemes)    # theme_ipsum_rc() for the check plots
+  library(corrplot)      # correlation plot
+  library(showtext)      # fonts in figures
+})
+
+source(here("02_scripts", "_helpers.R"))
+setup_fonts()
+```
+
+```{r directories, include=FALSE}
+data_dir     <- here("01_data", "raw")
+analysis_dir <- here("01_data", "analysis")
+fig_dir      <- here("03_output", "figures", "descriptives")
+table_dir    <- here("03_output", "tables", "descriptives")
+
+for (d in c(analysis_dir, fig_dir, table_dir)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+```{r load-data}
+movie_data <- read.csv(here(data_dir, "movie_data.csv"))
+review_data <- read.csv(here(data_dir, "review_data.csv"))
+```
+
+```{r}
+# rename "source" and "score" in the review-level data for clarity
+review_data <- review_data %>%
+  rename(
+    reviewer_type = source,
+    rating = score,
+    normalized_rating = normalized_score
+  )
+```
+
+### Cleaned movie data
+
+```{r}
+# remove rows without rotten_id or without hard controversiality (H_contro)
+movie_data_clean <- movie_data %>%
+  filter(rotten_id != "",
+         !is.na(H_contro))
+```
+
+### Combined review and movie data
+
+```{r}
+combined_data <- review_data %>%
+  left_join(movie_data_clean, by = "rotten_id")
+```
+
+### Average morality of critic and audience reviews per movie
+
+```{r}
+avg_morality_scores <- combined_data %>%
+  group_by(rotten_id, reviewer_type) %>%
+  summarize(
+    # average scores
+    avg_review_care_score = mean(review_care_score, na.rm = TRUE),
+    avg_review_fairness_score = mean(review_fairness_score, na.rm = TRUE),
+    avg_review_loyalty_score = mean(review_loyalty_score, na.rm = TRUE),
+    avg_review_authority_score = mean(review_authority_score, na.rm = TRUE),
+    avg_review_sanctity_score = mean(review_sanctity_score, na.rm = TRUE),
+    avg_review_liberal_score = mean(review_liberal_score, na.rm = TRUE),
+    avg_review_conservative_score = mean(review_conservative_score, na.rm = TRUE),
+    # average sentiments
+    avg_review_care_sentiment = mean(review_care_sentiment, na.rm = TRUE),
+    avg_review_fairness_sentiment = mean(review_fairness_sentiment, na.rm = TRUE),
+    avg_review_loyalty_sentiment = mean(review_loyalty_sentiment, na.rm = TRUE),
+    avg_review_authority_sentiment = mean(review_authority_sentiment, na.rm = TRUE),
+    avg_review_sanctity_sentiment = mean(review_sanctity_sentiment, na.rm = TRUE),
+    avg_review_liberal_sentiment = mean(review_liberal_sentiment, na.rm = TRUE),
+    avg_review_conservative_sentiment = mean(review_conservative_sentiment, na.rm = TRUE),
+    .groups = 'drop'
+  )
+
+# join the averages back to the combined data
+combined_data <- combined_data %>%
+  left_join(avg_morality_scores, by = c("rotten_id", "reviewer_type"))
+```
+
+### Number of critic and audience reviews per movie
+
+```{r}
+combined_data <- combined_data %>%
+  group_by(rotten_id) %>%
+  mutate(
+    n_critics = sum(reviewer_type == "critics"),
+    n_audience = sum(reviewer_type == "audience")
+  ) %>%
+  ungroup()
+```
+
+### Add review counts and averages to the movie data
+
+These variables are needed for data checks and exclusions.
+
+```{r}
+count_variables <- combined_data %>%
+  select(rotten_id, reviewer_type, n_critics, n_audience, avg_review_care_score:avg_review_conservative_sentiment) %>%
+  distinct(rotten_id, reviewer_type, .keep_all = TRUE) %>%
+  pivot_wider(  # separate columns for critic and audience averages
+    names_from = reviewer_type,
+    values_from = avg_review_care_score:avg_review_conservative_sentiment,
+    names_glue = "{.value}_{reviewer_type}"
+  )
+
+movie_data_clean <- movie_data_clean %>%
+  left_join(count_variables, by = "rotten_id")
+```
+
+## Data checks
+
+### Distribution of the movie-level variables (standardized)
+
+```{r fig.height=16, fig.width=16}
+movie_data_clean %>%
+  select("RTcritic_audience_diff", "language_complexity", "phrase_complexity", "plot_complexity", "gender_diversity",
+         "ethnic_diversity", "gender_diversity_no_intersect", "ethnic_diversity_no_intersect", "H_contro",
+         "movie_liberal_score", "movie_conservative_score", "movie_liberal_sentiment", "movie_conservative_sentiment",
+         "critics_vs_audience_empirical", "year", "wiki_complexity") %>%
+  standardize() %>%
+  na.omit() %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Variable",
+    values_to = "Value"
+  ) %>%
+  ggplot(aes(x = Value)) +
+  geom_histogram(aes(y = after_stat(density)),
+                 binwidth = 0.25,
+                 fill = "gray",
+                 color = "black",
+                 alpha = 0.5) +
+  geom_density(alpha = 0.6, color = "black", linewidth = 1.2) +
+  labs(y = NULL) +
+  scale_x_continuous(limits = c(-5, 5), breaks = seq(-5, 5, by = 1)) +
+  theme_ipsum_rc(base_size = 14,
+                 strip_text_size = 14,
+                 axis_title_size = 14) +
+  theme(panel.spacing = unit(1, "lines")) +
+  facet_wrap(~ Variable, ncol = 3, scales = "free_y")
+```
+
+### Summary statistics of the movie-level variables (standardized)
+
+All means should be 0 and all SDs 1.
+
+```{r}
+movie_data_clean %>%
+  select("RTcritic_audience_diff", "critics_vs_audience_empirical", "language_complexity", "phrase_complexity",
+         "plot_complexity", "gender_diversity", "ethnic_diversity", "gender_diversity_no_intersect",
+         "ethnic_diversity_no_intersect", "H_contro", "movie_liberal_score", "movie_conservative_score",
+         "movie_liberal_sentiment", "movie_conservative_sentiment", "year", "wiki_complexity") %>%
+  standardize() %>%
+  datasummary_skim()
+```
+
+### Number of audience reviews per movie
+
+```{r}
+combined_data %>%
+  ggplot(aes(x = n_audience)) +
+  geom_histogram(aes(y = after_stat(density)),
+                 binwidth = 20,
+                 fill = "gray",
+                 color = "black",
+                 alpha = 0.5) +
+  geom_density(alpha = 0.6, color = "black", linewidth = 1.2) +
+  labs(y = NULL) +
+  theme_ipsum_rc(base_size = 14,
+                 strip_text_size = 14,
+                 axis_title_size = 14) +
+  theme(panel.spacing = unit(1, "lines"))
+```
+
+Number of movies with fewer than 20 audience reviews:
+
+```{r}
+combined_data %>%
+  distinct(rotten_id, n_audience) %>%
+  filter(n_audience < 20) %>%
+  count()
+```
+
+### Number of critic reviews per movie
+
+```{r}
+combined_data %>%
+  ggplot(aes(x = n_critics)) +
+  geom_histogram(aes(y = after_stat(density)),
+                 binwidth = 5,
+                 fill = "gray",
+                 color = "black",
+                 alpha = 0.5) +
+  geom_density(alpha = 0.6, color = "black", linewidth = 1.2) +
+  labs(y = NULL) +
+  theme_ipsum_rc(base_size = 14,
+                 strip_text_size = 14,
+                 axis_title_size = 14) +
+  theme(panel.spacing = unit(1, "lines"))
+```
+
+Number of movies with fewer than 20 critic reviews (excluded from all models that include critics):
+
+```{r}
+combined_data %>%
+  distinct(rotten_id, n_critics) %>%
+  filter(n_critics < 20) %>%
+  count()
+```
+
+## Analysis samples
+
+### Movie-level data (RQ1 and RQ3)
+
+Movies with fewer than 20 critic reviews or without the outcome are excluded.
+
+```{r}
+initial_rows <- nrow(movie_data_clean)
+movie_dat <- movie_data_clean %>%
+  filter(!is.na(RTcritic_audience_diff),
+         n_critics >= 20)
+removed_data <- initial_rows - nrow(movie_dat)
+
+sample_movie_dat <- movie_dat %>% nrow()
+
+print(paste("We removed N =", removed_data, "movies, resulting in a sample of N =", sample_movie_dat,
+            "for the movie-level models of RQ1 and RQ3"))
+```
+
+The preregistration expected N = 3335; some movies are lost through duplicates.
+
+### Review-level data (RQ1 and RQ3)
+
+Reviews of movies with fewer than 20 critic reviews and reviews without a rating are excluded.
+
+```{r}
+initial_rows <- nrow(combined_data)
+review_dat <- combined_data %>%
+  filter(!is.na(normalized_rating),
+         n_critics >= 20)
+removed_data <- initial_rows - nrow(review_dat)
+
+movie_sample_review_dat <- review_dat %>% distinct(rotten_id) %>% count() %>% pull()
+critic_sample_review_dat <- review_dat %>% filter(reviewer_type == "critics") %>% nrow()
+audience_sample_review_dat <- review_dat %>% filter(reviewer_type == "audience") %>% nrow()
+
+print(paste("We removed N =", removed_data,
+            "reviews, resulting in a sample of N =", movie_sample_review_dat,
+            "movies, and a total of N = ", critic_sample_review_dat,
+            "critic reviews, as well as a total of N = ", audience_sample_review_dat,
+            "audience reviews."))
+```
+
+The preregistration expected N = 3335 movies, N = 212175 critic reviews and N = 4026169 audience reviews. The difference comes mainly from the stricter language detection (see the deviations from the preregistration).
+
+### Audience review data (RQ2 and H6)
+
+Only audience reviews of movies with a controversiality score (H_contro) are kept.
+
+```{r}
+initial_rows <- nrow(combined_data)
+contro_review_dat <- combined_data %>%
+  filter(!is.na(H_contro),
+         reviewer_type == "audience")
+removed_data <- initial_rows - nrow(contro_review_dat)
+
+sample_movie_contro_review_dat <- contro_review_dat %>% distinct(rotten_id) %>% count() %>% pull()
+sample_review_contro_review_dat <- contro_review_dat %>% nrow()
+
+print(paste("We removed N =", removed_data, "reviews, resulting in a sample of N =",
+            sample_movie_contro_review_dat, "movies, and a total of N = ", sample_review_contro_review_dat,
+            "audience reviews"))
+```
+
+The preregistration expected N = 9942 movies and N = 5677938 audience reviews.
+
+## Standardized and derived variables
+
+### Movie-level data (RQ1 and RQ3)
+
+```{r}
+movie_dat_z <- movie_dat %>%
+  # total morality score and sentiment of the movie scripts
+  mutate(
+    movie_moral_score_total = movie_care_score + movie_fairness_score + movie_loyalty_score +
+                              movie_authority_score + movie_sanctity_score,
+    movie_moral_sentiment_total = movie_care_sentiment + movie_fairness_sentiment +
+                                  movie_loyalty_sentiment + movie_authority_sentiment +
+                                  movie_sanctity_sentiment
+  ) %>%
+  # total morality score and sentiment of the reviews
+  mutate(
+    # audience reviews
+    review_moral_score_total_audience = avg_review_care_score_audience + avg_review_fairness_score_audience +
+                                        avg_review_loyalty_score_audience + avg_review_authority_score_audience +
+                                        avg_review_sanctity_score_audience,
+    review_moral_sentiment_total_audience = avg_review_care_sentiment_audience + avg_review_fairness_sentiment_audience +
+                                           avg_review_loyalty_sentiment_audience + avg_review_authority_sentiment_audience +
+                                           avg_review_sanctity_sentiment_audience,
+    # critic reviews
+    review_moral_score_total_critics = avg_review_care_score_critics + avg_review_fairness_score_critics +
+                                       avg_review_loyalty_score_critics + avg_review_authority_score_critics +
+                                       avg_review_sanctity_score_critics,
+    review_moral_sentiment_total_critics = avg_review_care_sentiment_critics + avg_review_fairness_sentiment_critics +
+                                          avg_review_loyalty_sentiment_critics + avg_review_authority_sentiment_critics +
+                                          avg_review_sanctity_sentiment_critics
+  ) %>%
+  # z-scores
+  mutate(across(
+    c(RTcritic_audience_diff, critics_vs_audience_empirical, movie_liberal_score, movie_conservative_score,
+      movie_liberal_sentiment, movie_conservative_sentiment,
+      plot_complexity, language_complexity, gender_diversity, ethnic_diversity,
+      gender_diversity_no_intersect, ethnic_diversity_no_intersect, year,
+      movie_moral_score_total, movie_moral_sentiment_total,
+      avg_review_liberal_score_audience, avg_review_liberal_score_critics, avg_review_conservative_score_audience,
+      avg_review_conservative_score_critics, avg_review_liberal_sentiment_audience, avg_review_liberal_sentiment_critics,
+      avg_review_conservative_sentiment_audience, avg_review_conservative_sentiment_critics, wiki_complexity,
+      review_moral_score_total_audience, review_moral_sentiment_total_audience,
+      review_moral_score_total_critics, review_moral_sentiment_total_critics),
+    ~ standardize(.x),
+    .names = "z_{.col}"
+  )) %>%
+  # outcome scaled by its SD only (baseline model M0.1)
+  mutate(sd_RTcritic_audience_diff = RTcritic_audience_diff / sd(RTcritic_audience_diff, na.rm = TRUE)) %>%
+  # liberal vs. conservative difference scores
+  mutate(movie_liberal_vs_conservative_score = z_movie_liberal_score - z_movie_conservative_score,
+         movie_liberal_vs_conservative_sentiment = z_movie_liberal_sentiment - z_movie_conservative_sentiment,
+         avg_review_liberal_vs_conservative_score_audience = z_avg_review_liberal_score_audience - z_avg_review_conservative_score_audience,
+         avg_review_liberal_vs_conservative_score_critics = z_avg_review_liberal_score_critics - z_avg_review_conservative_score_critics,
+         avg_review_liberal_vs_conservative_sentiment_audience = z_avg_review_liberal_sentiment_audience - z_avg_review_conservative_sentiment_audience,
+         avg_review_liberal_vs_conservative_sentiment_critics = z_avg_review_liberal_sentiment_critics - z_avg_review_conservative_sentiment_critics,
+         ) %>%
+  # z-scores of the difference scores
+  mutate(z_movie_liberal_vs_conservative_score = standardize(movie_liberal_vs_conservative_score),
+         z_movie_liberal_vs_conservative_sentiment = standardize(movie_liberal_vs_conservative_sentiment),
+         z_avg_review_liberal_vs_conservative_score_audience = standardize(avg_review_liberal_vs_conservative_score_audience),
+         z_avg_review_liberal_vs_conservative_score_critics = standardize(avg_review_liberal_vs_conservative_score_critics),
+         z_avg_review_liberal_vs_conservative_sentiment_audience = standardize(avg_review_liberal_vs_conservative_sentiment_audience),
+         z_avg_review_liberal_vs_conservative_sentiment_critics = standardize(avg_review_liberal_vs_conservative_sentiment_critics)
+         )
+```
+
+Check: means should be 0 and SDs 1.
+
+```{r}
+movie_dat_z %>%
+  select(z_RTcritic_audience_diff, z_critics_vs_audience_empirical, sd_RTcritic_audience_diff, z_movie_liberal_score,
+         z_movie_conservative_score, z_movie_liberal_vs_conservative_score,
+         z_movie_liberal_sentiment, z_movie_conservative_sentiment, z_movie_liberal_vs_conservative_sentiment,
+         z_plot_complexity, z_language_complexity, z_gender_diversity, z_ethnic_diversity,
+         z_gender_diversity_no_intersect, z_ethnic_diversity_no_intersect, z_year,
+         z_avg_review_liberal_score_critics, z_avg_review_liberal_score_audience, z_avg_review_conservative_score_critics,
+         z_avg_review_conservative_score_audience, z_avg_review_liberal_sentiment_critics, z_avg_review_liberal_sentiment_audience,
+         z_avg_review_liberal_vs_conservative_score_critics, z_avg_review_liberal_vs_conservative_score_audience,
+         z_avg_review_conservative_sentiment_critics, z_avg_review_conservative_sentiment_audience,
+         z_avg_review_liberal_vs_conservative_sentiment_critics, z_wiki_complexity) %>%
+  datasummary_skim()
+```
+
+### Review-level data (RQ1 and RQ3)
+
+```{r}
+review_dat_z <- review_dat %>%
+  # total morality of the movie scripts
+  mutate(
+    movie_moral_score_total = movie_care_score + movie_fairness_score + movie_loyalty_score +
+                              movie_authority_score + movie_sanctity_score,
+    movie_moral_sentiment_total = movie_care_sentiment + movie_fairness_sentiment +
+                                  movie_loyalty_sentiment + movie_authority_sentiment +
+                                  movie_sanctity_sentiment
+  ) %>%
+  # total morality of the individual reviews
+  mutate(
+    review_moral_score_total = review_care_score + review_fairness_score + review_loyalty_score +
+                               review_authority_score + review_sanctity_score,
+    review_moral_sentiment_total = review_care_sentiment + review_fairness_sentiment +
+                                   review_loyalty_sentiment + review_authority_sentiment +
+                                   review_sanctity_sentiment
+  ) %>%
+  # z-scores
+  mutate(across(
+    c(normalized_rating, review_liberal_score, review_conservative_score, movie_liberal_score, movie_conservative_score,
+      review_liberal_sentiment, review_conservative_sentiment, movie_liberal_sentiment, movie_conservative_sentiment,
+      plot_complexity, language_complexity, gender_diversity, ethnic_diversity,
+      gender_diversity_no_intersect, ethnic_diversity_no_intersect,
+      year, wiki_complexity,
+      # totals
+      movie_moral_score_total, movie_moral_sentiment_total, review_moral_score_total, review_moral_sentiment_total),
+    ~ standardize(.x),
+    .names = "z_{.col}"
+  )) %>%
+  # liberal vs. conservative difference scores
+  mutate(
+    movie_liberal_vs_conservative_score = z_movie_liberal_score - z_movie_conservative_score,
+    movie_liberal_vs_conservative_sentiment = z_movie_liberal_sentiment - z_movie_conservative_sentiment,
+    review_liberal_vs_conservative_score = z_review_liberal_score - z_review_conservative_score,
+    review_liberal_vs_conservative_sentiment = z_review_liberal_sentiment - z_review_conservative_sentiment
+  ) %>%
+  # z-scores of the difference scores
+  mutate(
+    z_movie_liberal_vs_conservative_score = standardize(movie_liberal_vs_conservative_score),
+    z_movie_liberal_vs_conservative_sentiment = standardize(movie_liberal_vs_conservative_sentiment),
+    z_review_liberal_vs_conservative_score = standardize(review_liberal_vs_conservative_score),
+    z_review_liberal_vs_conservative_sentiment = standardize(review_liberal_vs_conservative_sentiment)
+  )
+
+review_dat_z %>%
+  select(z_normalized_rating,
+         z_review_liberal_vs_conservative_score, z_review_liberal_vs_conservative_sentiment,
+         z_movie_liberal_vs_conservative_score, z_movie_liberal_vs_conservative_sentiment,
+         z_plot_complexity, z_language_complexity, z_gender_diversity, z_ethnic_diversity, z_year, z_wiki_complexity) %>%
+  datasummary_skim()
+```
+
+```{r}
+# save the review-level data now and free the memory
+save(review_dat_z, file = here(analysis_dir, "review_dat.RData"))
+rm(review_dat, review_dat_z); invisible(gc())
+```
+
+### Audience review data (RQ2 and H6)
+
+```{r}
+contro_review_dat_z <- contro_review_dat %>%
+  # total morality of the movie scripts
+  mutate(
+    movie_moral_score_total = movie_care_score + movie_fairness_score + movie_loyalty_score +
+                              movie_authority_score + movie_sanctity_score,
+    movie_moral_sentiment_total = movie_care_sentiment + movie_fairness_sentiment +
+                                  movie_loyalty_sentiment + movie_authority_sentiment +
+                                  movie_sanctity_sentiment
+  ) %>%
+  # total morality of the reviews
+  mutate(
+    review_moral_score_total = review_care_score + review_fairness_score + review_loyalty_score +
+                               review_authority_score + review_sanctity_score,
+    review_moral_sentiment_total = review_care_sentiment + review_fairness_sentiment +
+                                   review_loyalty_sentiment + review_authority_sentiment +
+                                   review_sanctity_sentiment
+  ) %>%
+  # z-scores
+  mutate(across(
+    c(normalized_rating, H_contro, review_liberal_score, review_conservative_score,
+      movie_liberal_score, movie_conservative_score,
+      review_liberal_sentiment, review_conservative_sentiment,
+      movie_liberal_sentiment, movie_conservative_sentiment,
+      plot_complexity, language_complexity,
+      gender_diversity, ethnic_diversity, gender_diversity_no_intersect, ethnic_diversity_no_intersect,
+      year, wiki_complexity,
+      # totals
+      movie_moral_score_total, movie_moral_sentiment_total, review_moral_score_total, review_moral_sentiment_total),
+    ~ standardize(.x),
+    .names = "z_{.col}"
+  )) %>%
+  # liberal vs. conservative difference scores
+  mutate(
+    movie_liberal_vs_conservative_score = z_movie_liberal_score - z_movie_conservative_score,
+    movie_liberal_vs_conservative_sentiment = z_movie_liberal_sentiment - z_movie_conservative_sentiment,
+    review_liberal_vs_conservative_score = z_review_liberal_score - z_review_conservative_score,
+    review_liberal_vs_conservative_sentiment = z_review_liberal_sentiment - z_review_conservative_sentiment
+  ) %>%
+  # z-scores of the difference scores
+  mutate(
+    z_movie_liberal_vs_conservative_score = standardize(movie_liberal_vs_conservative_score),
+    z_movie_liberal_vs_conservative_sentiment = standardize(movie_liberal_vs_conservative_sentiment),
+    z_review_liberal_vs_conservative_score = standardize(review_liberal_vs_conservative_score),
+    z_review_liberal_vs_conservative_sentiment = standardize(review_liberal_vs_conservative_sentiment)
+  )
+```
+
+```{r}
+rm(contro_review_dat, combined_data, review_data); invisible(gc())
+```
+
+Within-movie variance of the review morality (liberal vs. conservative, liberal and conservative alone, and total morality):
+
+```{r}
+variance_by_movie <- contro_review_dat_z %>%
+  group_by(rotten_id) %>%
+  summarize(
+    var_review_liberal_vs_conservative_score = var(z_review_liberal_vs_conservative_score, na.rm = TRUE),
+    var_review_liberal_vs_conservative_sentiment = var(z_review_liberal_vs_conservative_sentiment, na.rm = TRUE),
+    var_review_liberal_score = var(z_review_liberal_score, na.rm = TRUE),
+    var_review_liberal_sentiment = var(z_review_liberal_sentiment, na.rm = TRUE),
+    var_review_conservative_score = var(z_review_conservative_score, na.rm = TRUE),
+    var_review_conservative_sentiment = var(z_review_conservative_sentiment, na.rm = TRUE),
+    var_review_moral_score_total = var(z_review_moral_score_total, na.rm = TRUE),
+    var_review_moral_sentiment_total = var(z_review_moral_sentiment_total, na.rm = TRUE),
+    .groups = 'drop'
+  )
+
+contro_review_dat_z <- contro_review_dat_z %>%
+  left_join(variance_by_movie, by = "rotten_id")
+```
+
+### Movie-level controversiality data (RQ2 and H6)
+
+All variables of RQ2 are movie-level, so the audience review data are reduced to one row per movie.
+
+```{r}
+contro_dat_z <- contro_review_dat_z %>%
+  select(rotten_id, title, year, imdb_full:var_review_moral_sentiment_total) %>%
+  distinct(rotten_id, .keep_all = TRUE) %>%
+  # z-score the movie-level variables again, now across movies instead of reviews
+  mutate(across(
+    c(H_contro,
+      movie_liberal_score, movie_conservative_score,
+      movie_liberal_sentiment, movie_conservative_sentiment,
+      movie_moral_score_total, movie_moral_sentiment_total,
+      plot_complexity, language_complexity,
+      gender_diversity, ethnic_diversity, year, gender_diversity_no_intersect, ethnic_diversity_no_intersect,
+      wiki_complexity),
+    ~ standardize(.x),
+    .names = "z_{.col}"
+  )) %>%
+  mutate(movie_liberal_vs_conservative_score = z_movie_liberal_score - z_movie_conservative_score,
+         movie_liberal_vs_conservative_sentiment = z_movie_liberal_sentiment - z_movie_conservative_sentiment) %>%
+  mutate(z_movie_liberal_vs_conservative_score = standardize(movie_liberal_vs_conservative_score),
+         z_movie_liberal_vs_conservative_sentiment = standardize(movie_liberal_vs_conservative_sentiment)) %>%
+  mutate(z_var_review_liberal_vs_conservative_score = standardize(var_review_liberal_vs_conservative_score),
+         z_var_review_liberal_vs_conservative_sentiment = standardize(var_review_liberal_vs_conservative_sentiment),
+         z_var_review_liberal_score = standardize(var_review_liberal_score),
+         z_var_review_liberal_sentiment = standardize(var_review_liberal_sentiment),
+         z_var_review_conservative_score = standardize(var_review_conservative_score),
+         z_var_review_conservative_sentiment = standardize(var_review_conservative_sentiment),
+         z_var_review_moral_score_total = standardize(var_review_moral_score_total),
+         z_var_review_moral_sentiment_total = standardize(var_review_moral_sentiment_total))
+
+rm(contro_review_dat_z, variance_by_movie); invisible(gc())
+```
+
+```{r}
+contro_dat_z %>%
+  select(z_H_contro, z_gender_diversity, z_ethnic_diversity, z_gender_diversity_no_intersect,
+         z_ethnic_diversity_no_intersect,
+         z_var_review_liberal_vs_conservative_score, z_var_review_liberal_vs_conservative_sentiment,
+         z_movie_liberal_vs_conservative_score, z_movie_liberal_vs_conservative_sentiment, z_year, z_wiki_complexity) %>%
+  datasummary_skim()
+```
+
+## Save analysis data
+
+The two movie-level data frames are saved as RData files for the analysis scripts
+(the review-level data were saved above).
+
+```{r}
+save(movie_dat_z, file = here(analysis_dir, "movie_dat.RData"))
+save(contro_dat_z, file = here(analysis_dir, "contro_dat.RData"))
+```
+
+## Descriptives
+
+### Correlations between the movie-level variables
+
+```{r}
+data_corr <- movie_dat_z %>%
+  select(H_contro, z_wiki_complexity, tomatometer_score, audience_score,
+         z_RTcritic_audience_diff:z_movie_liberal_vs_conservative_sentiment) %>%
+  mutate(across(everything(), as.numeric))
+```
+
+```{r corr-plot, fig.width=30, fig.height=30}
+corrs <- cor(data_corr, use = "pairwise.complete.obs")
+col <- colorRampPalette(c("#4477AA", "#77AADD", "#FFFFFF", "#EE9988", "#BB4444"))
+
+plot_corrs <- function() {
+  corrplot(corrs, method = "color", col = col(200),
+           type = "upper", order = "original",
+           addCoef.col = "black",          # correlation coefficients
+           tl.col = "black", tl.srt = 45,  # label colour and rotation
+           diag = FALSE, number.cex = 0.85)
+}
+
+plot_corrs()
+
+png(filename = here(fig_dir, "correlation_plot.png"), width = 30, height = 30, units = "in", res = 300)
+plot_corrs()
+invisible(dev.off())
+```
+
+### Examples of strongly liberal or conservative movies
+
+Controversial movies (z-scored controversiality above 1):
+
+```{r}
+more_liberal_table <- contro_dat_z %>%
+  select(rotten_id, title, year, z_movie_liberal_vs_conservative_score, z_H_contro, z_movie_liberal_score,
+         z_movie_conservative_score) %>%
+  filter(z_movie_liberal_vs_conservative_score > 3 & z_H_contro > 1) %>%
+  tt(theme = "striped")
+
+more_liberal_table
+save_table(more_liberal_table, here(table_dir, "exemplary_more_liberal_movies.docx"))
+
+more_conservative_table <- contro_dat_z %>%
+  select(rotten_id, title, year, z_movie_liberal_vs_conservative_score, z_H_contro, z_movie_liberal_score,
+         z_movie_conservative_score) %>%
+  filter(z_movie_liberal_vs_conservative_score < -3 & z_H_contro > 1) %>%
+  tt(theme = "striped")
+
+more_conservative_table
+save_table(more_conservative_table, here(table_dir, "exemplary_more_conservative_movies.docx"))
+```
+
+Non-controversial movies (z-scored controversiality below -1):
+
+```{r}
+more_nonc_liberal_table <- contro_dat_z %>%
+  select(title, year, z_movie_liberal_vs_conservative_score, z_H_contro, z_movie_liberal_score,
+         z_movie_conservative_score) %>%
+  filter(z_movie_liberal_vs_conservative_score > 3 & z_H_contro < -1) %>%
+  tt(theme = "striped")
+
+more_nonc_liberal_table
+save_table(more_nonc_liberal_table, here(table_dir, "exemplary_uncontroversial_more_liberal_movies.docx"))
+
+more_nonc_conservative_table <- contro_dat_z %>%
+  select(title, year, z_movie_liberal_vs_conservative_score, z_H_contro, z_movie_liberal_score,
+         z_movie_conservative_score) %>%
+  filter(z_movie_liberal_vs_conservative_score < -3 & z_H_contro < -1) %>%
+  tt(theme = "striped")
+
+more_nonc_conservative_table
+save_table(more_nonc_conservative_table, here(table_dir, "exemplary_uncontroversial_more_conservative_movies.docx"))
+```

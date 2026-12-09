@@ -1,0 +1,36 @@
+# Large data and model files (available from the OSF project, see README)
+R/01_data/raw/review_data.csv
+R/01_data/analysis/
+R/03_output/models/
+*.rds
+*.RData
+
+# Rendered reports and Quarto working files
+R/02_scripts/*.html
+R/02_scripts/*_files/
+.quarto/
+
+# Data that must not be shared
+*reviews_complete*.csv
+*diversity_final_complete*
+*movie_diversity_backup*
+*_backup.json
+
+# Credentials and local environments
+.env
+.env.*
+.venv/
+venv/
+renv/library/
+renv/staging/
+
+# Editor, system and session files
+.Rproj.user/
+.Rhistory
+.Rapp.history
+.ipynb_checkpoints/
+__pycache__/
+.DS_Store
+~$*
+.claude/
+CLAUDE.md

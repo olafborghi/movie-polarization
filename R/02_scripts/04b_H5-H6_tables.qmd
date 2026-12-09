@@ -1,0 +1,148 @@
+---
+title: "Movie analysis: RQ3, H5 and H6 tables (cast diversity)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)          # paths relative to the project root
+  library(tidyverse)     # dplyr, ggplot2 and friends
+  library(lme4)          # linear mixed models
+  library(lmerTest)      # p-values for linear mixed models (Satterthwaite)
+  library(modelsummary)  # regression tables
+  library(tinytable)     # tables
+  library(broom)         # tidy model output
+  library(broom.mixed)   # tidy output of mixed models
+})
+
+source(here("02_scripts", "_helpers.R"))
+```
+
+```{r directories, include=FALSE}
+table_dir <- here("03_output", "tables", "RQ3")
+model_dir <- here("03_output", "models", "RQ3")
+
+dir.create(table_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+The tables are built from the saved models only; no data are loaded.
+
+# RQ3: Are differences between critics' and audiences' ratings and within-audience polarization associated with the diversity of a movie's cast?
+
+## H5: Diverse movie casts predict higher critic scores (vs. audiences) (beyond the effects of movie complexity)
+
+### Table S9: M5.1 (linear models, movie level)
+
+```{r}
+m5.1a <- readRDS(here(model_dir, "m5.1a.rds"))
+m5.1b <- readRDS(here(model_dir, "m5.1b.rds"))
+
+m5.1_models <- list(
+  "Diversity" = m5.1a,
+  "Diversity + Complexity" = m5.1b)
+```
+
+```{r}
+m5.1_table <- modelsummary(m5.1_models,
+             title = 'Table S9: Linear Models: ΔCritic–Audience ~ Cast Diversity',
+             coef_map = c("z_gender_diversity" = "Gender Diversity",
+                          "z_ethnic_diversity"	= "Ethnic Diversity",
+                          "z_plot_complexity" = "Plot Complexity",
+                          "z_language_complexity" = "Language Complexity",
+                          "(Intercept)"),
+             estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+             statistic = NULL,
+             conf_level = .95,
+             stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+             fmt = 3,
+             notes = list('p-values: * < .05, ** < .01, *** < .001'),
+             gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+m5.1_table
+save_table(m5.1_table, here(table_dir, "m5.1_table.docx"))
+```
+
+### Table S10: M5.2 (linear mixed models, review level)
+
+```{r}
+m5.2a <- readRDS(here(model_dir, "m5.2a.rds"))
+m5.2b <- readRDS(here(model_dir, "m5.2b.rds"))
+
+m5.2_models <- list(
+  "Diversity" = m5.2a,
+  "Diversity + Complexity" = m5.2b)
+```
+
+```{r}
+m5.2_table <- modelsummary(m5.2_models,
+             title = 'Table S10: Linear Mixed Models: Ratings ~ Cast Diversity',
+             coef_map = c("z_gender_diversity" = "Gender Diversity",
+                          "z_ethnic_diversity"	= "Ethnic Diversity",
+                          "reviewer_typecritics" = "Reviewer Type (Cr vs. Au)",
+                          "z_gender_diversity:reviewer_typecritics" = "Reviewer (Cr vs. Au) x Gender Diversity",
+                          "reviewer_typecritics:z_ethnic_diversity" = "Reviewer (Cr vs. Au) x Ethnic Diversity",
+                          "z_plot_complexity" = "Plot Complexity",
+                          "z_language_complexity" = "Language Complexity",
+                          "(Intercept)"),
+             estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+             statistic = NULL,
+             conf_level = .95,
+             stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+             fmt = 3,
+             notes = list('p-values: * < .05, ** < .01, *** < .001'),
+             gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+m5.2_table
+save_table(m5.2_table, here(table_dir, "m5.2_table.docx"))
+```
+
+```{r}
+rm(m5.2a, m5.2b, m5.2_models); invisible(gc())
+```
+
+## H6: Diverse movie casts predict the polarization of audience review scores (beyond the effects of movie complexity)
+
+### Table S11: M6.1 (linear models, movie level)
+
+```{r}
+m6.1a <- readRDS(here(model_dir, "m6.1a.rds"))
+m6.1b <- readRDS(here(model_dir, "m6.1b.rds"))
+
+m6.1_models <- list(
+  "Diversity" = m6.1a,
+  "Diversity + Complexity" = m6.1b)
+```
+
+```{r}
+m6.1_table <- modelsummary(m6.1_models,
+             title = 'Table S11: Linear Models: Controversiality ~ Cast Diversity',
+             coef_map = c("z_gender_diversity" = "Gender Diversity",
+                          "z_ethnic_diversity"	= "Ethnic Diversity",
+                          "z_plot_complexity" = "Plot Complexity",
+                          "z_language_complexity" = "Language Complexity",
+                          "(Intercept)"),
+             estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+             statistic = NULL,
+             conf_level = .95,
+             stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+             fmt = 3,
+             notes = list('p-values: * < .05, ** < .01, *** < .001'),
+             gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+m6.1_table
+save_table(m6.1_table, here(table_dir, "m6.1_table.docx"))
+```

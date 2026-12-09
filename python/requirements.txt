@@ -1,0 +1,25 @@
+# Python 3 (the notebooks were last run with Python 3.8 and 3.11)
+# Scripts: add_cast_diversity.py uses the standard library only;
+# diversity_index.py needs pandas.
+pandas
+numpy
+scipy
+seaborn
+matplotlib
+# 01_collect_reviews.ipynb
+requests
+beautifulsoup4
+google              # provides googlesearch.search(query, num=, stop=) as called in the notebook
+contractions
+nltk
+inflect
+lemminflect
+spacy
+fasttext-wheel      # module fasttext
+# 02_cast_diversity.ipynb, 03_plot_complexity.ipynb (OpenAI client interface, version 1.0 or later)
+openai>=1.0
+# Not installable with pip:
+#   spaCy model en_core_web_sm        python -m spacy download en_core_web_sm
+#   fastText language model lid.176.bin   download from the fastText website into the working folder
+#   NLTK corpora stopwords and wordnet    python -m nltk.downloader stopwords wordnet
+#   OpenAI API key in the environment variable OPENAI_API_KEY (02 and 03)

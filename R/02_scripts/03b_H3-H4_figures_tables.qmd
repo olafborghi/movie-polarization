@@ -1,0 +1,424 @@
+---
+title: "Movie analysis: RQ2, H3 and H4 tables and figures (within-audience polarization)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)             # paths relative to the project root
+  library(tidyverse)        # dplyr, ggplot2 and friends
+  library(marginaleffects)  # predictions
+  library(modelsummary)     # regression tables
+  library(tinytable)        # tables
+  library(ggdist)           # interval geoms
+  library(patchwork)        # combine plots
+  library(showtext)         # fonts in figures
+  library(broom)            # tidy model output
+})
+
+source(here("02_scripts", "_helpers.R"))
+setup_fonts()
+theme_set(base_theme())
+```
+
+```{r directories, include=FALSE}
+data_dir  <- here("01_data", "analysis")
+fig_dir   <- here("03_output", "figures", "RQ2")
+table_dir <- here("03_output", "tables", "RQ2")
+model_dir <- here("03_output", "models", "RQ2")
+
+for (d in c(fig_dir, table_dir)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+The movie-level data are used by the model predictions.
+
+```{r load-data}
+load(here(data_dir, "contro_dat.RData"))
+```
+
+```{r load-models}
+m3.1a_score <- readRDS(here(model_dir, "m3.1a_score.rds"))
+m3.1b_score <- readRDS(here(model_dir, "m3.1b_score.rds"))
+m3.1a_sentiment <- readRDS(here(model_dir, "m3.1a_sentiment.rds"))
+m3.1b_sentiment <- readRDS(here(model_dir, "m3.1b_sentiment.rds"))
+m4.1a_score <- readRDS(here(model_dir, "m4.1a_score.rds"))
+m4.1b_score <- readRDS(here(model_dir, "m4.1b_score.rds"))
+m4.1a_sentiment <- readRDS(here(model_dir, "m4.1a_sentiment.rds"))
+m4.1b_sentiment <- readRDS(here(model_dir, "m4.1b_sentiment.rds"))
+```
+
+# RQ2: Is polarization of movie review scores within the general audience associated with the morality of a movie and its reviews?
+
+## H3: The moral language of a movie script (liberal vs. conservative) predicts the polarization of audience scores
+
+### Table S7: M3.1
+
+```{r}
+m3.1_models <- list(
+  "M.Scores" = m3.1a_score,
+  "M.Scores + Complexity" = m3.1b_score,
+  "M.Sentiment" = m3.1a_sentiment,
+  "M.Sentiment + Complexity" = m3.1b_sentiment)
+```
+
+```{r}
+m3.1_table <- modelsummary(m3.1_models,
+             title = 'Table S7: Linear Models: Controversiality ~ ΔL-C Movie Morality',
+             coef_map = c("z_movie_liberal_vs_conservative_score" = "ΔL-C Moral Score",
+                          "I(z_movie_liberal_vs_conservative_score^2)" = "ΔL-C Moral Score²",
+                          "z_movie_liberal_vs_conservative_sentiment"	= "ΔL-C Moral Sentiment",
+                          "I(z_movie_liberal_vs_conservative_sentiment^2)" = "ΔL-C Moral Sentiment²",
+                          "z_plot_complexity" = "Plot Complexity",
+                          "z_language_complexity" = "Language Complexity",
+                          "(Intercept)"),
+             estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+             statistic = NULL,
+             conf_level = .95,
+             stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+             fmt = 3,
+             notes = list('p-values: * < .05, ** < .01, *** < .001'),
+             gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+m3.1_table
+save_table(m3.1_table, here(table_dir, "m3.1_table.docx"))
+```
+
+### Figure S5
+
+Left: estimates of the models with and without controls. Right: predictions of the models without controls.
+
+```{r}
+# coefficients
+m3.1a_score_tidy <- tidy(m3.1a_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m3.1a_score")
+m3.1b_score_tidy <- tidy(m3.1b_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m3.1b_score")
+m3.1a_sentiment_tidy <- tidy(m3.1a_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m3.1a_sentiment")
+m3.1b_sentiment_tidy <- tidy(m3.1b_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m3.1b_sentiment")
+
+# predictions
+m3.1a_score_pred <- plot_predictions(
+  m3.1a_score,
+  condition = c("z_movie_liberal_vs_conservative_score"),
+  draw = FALSE)
+
+m3.1a_sentiment_pred <- plot_predictions(
+  m3.1a_sentiment,
+  condition = c("z_movie_liberal_vs_conservative_sentiment"),
+  draw = FALSE)
+```
+
+#### Forest plots
+
+```{r}
+# linear and quadratic terms; grey points (no controls) sit 0.3 below their row
+create_lm_forest_plot <- function(with_controls_tidy, without_controls_tidy, plot_title) {
+
+  plot_dat <- bind_rows(
+    with_controls_tidy %>%
+      mutate(model_type = "Controls",
+             y_pos = case_when(
+               str_detect(term, "\\^2\\)") ~ 4,                  # quadratic term
+               str_detect(term, "liberal_vs_conservative") ~ 5,  # linear term
+               str_detect(term, "plot_complexity") ~ 3,
+               str_detect(term, "language_complexity") ~ 2,
+               term == "(Intercept)" ~ 1
+             )),
+    without_controls_tidy %>%
+      filter(str_detect(term, "liberal_vs_conservative")) %>%
+      mutate(model_type = "No Controls",
+             y_pos = case_when(
+               str_detect(term, "\\^2\\)") ~ 3.7,  # quadratic term
+               TRUE ~ 4.7                          # linear term
+             ))
+  ) %>%
+    mutate(term_clean = case_when(
+      term == "(Intercept)" ~ "Intercept",
+      str_detect(term, "score\\^2\\)") ~ "ΔL-C Moral Score²",
+      str_detect(term, "sentiment\\^2\\)") ~ "ΔL-C Moral Sentiment²",
+      str_detect(term, "liberal_vs_conservative_score") ~ "ΔL-C Moral Score",
+      str_detect(term, "liberal_vs_conservative_sentiment") ~ "ΔL-C Moral Sentiment",
+      str_detect(term, "plot_complexity") ~ "Plot Complexity",
+      str_detect(term, "language_complexity") ~ "Language Complexity",
+      TRUE ~ term
+    ),
+    significance = case_when(
+      p.value < 0.001 ~ "***",
+      p.value < 0.01 ~ "**",
+      p.value < 0.05 ~ "*",
+      TRUE ~ ""
+    ))
+
+  ggplot(plot_dat, aes(x = estimate, y = y_pos)) +
+    geom_pointinterval(aes(xmin = conf.low, xmax = conf.high, color = model_type),
+                      size = 5, linewidth = 6, point_size = 3) +
+    geom_text(aes(label = significance, x = conf.low, color = model_type),
+              size = 6, hjust = 1.2, show.legend = FALSE) +
+    geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.6, linewidth = 0.6) +
+    scale_color_manual(values = c("Controls" = "black", "No Controls" = "grey60")) +
+    scale_x_continuous(limits = c(-0.4, 0.4), breaks = seq(-0.4, 0.4, 0.2)) +
+    scale_y_continuous(breaks = unique(plot_dat$y_pos[plot_dat$model_type == "Controls"]),
+                       labels = unique(plot_dat$term_clean[plot_dat$model_type == "Controls"])) +
+    labs(title = plot_title, x = "Estimate", y = "") +
+    base_theme() +
+    theme(legend.title = element_blank())
+}
+```
+
+```{r}
+m3.1_score_forest_plot <- create_lm_forest_plot(m3.1b_score_tidy, m3.1a_score_tidy, "Controversiality ~ ΔL-C Moral Score") + theme(legend.position = "none")
+m3.1_sentiment_forest_plot <- create_lm_forest_plot(m3.1b_sentiment_tidy, m3.1a_sentiment_tidy, "Controversiality ~ ΔL-C Moral Sentiment") + theme(legend.position = "bottom")
+```
+
+#### Prediction plots
+
+```{r}
+m3.1a_score_plot <- m3.1a_score_pred %>%
+  ggplot(aes(x = z_movie_liberal_vs_conservative_score, y = estimate, ymin = conf.low, ymax = conf.high)) +
+  geom_lineribbon(alpha = 0.7, color = "black", fill = "#bcbddc") +
+  annotate("text", x = min(m3.1a_score_pred$z_movie_liberal_vs_conservative_score), y = min(m3.1a_score_pred$conf.low),
+           label = "More conservative",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(m3.1a_score_pred$z_movie_liberal_vs_conservative_score), y = min(m3.1a_score_pred$conf.low),
+           label = "More liberal",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Controversiality ~ ΔL-C Moral Score",
+    x = "ΔL-C Moral Score",
+    y = "Predicted Controversiality",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  base_theme() +
+  theme(legend.position = "none")
+
+m3.1a_sentiment_plot <- m3.1a_sentiment_pred %>%
+  ggplot(aes(x = z_movie_liberal_vs_conservative_sentiment, y = estimate, ymin = conf.low, ymax = conf.high)) +
+  geom_lineribbon(alpha = 0.7, color = "black", fill = "#bcbddc") +
+  annotate("text", x = min(m3.1a_sentiment_pred$z_movie_liberal_vs_conservative_sentiment), y = min(m3.1a_sentiment_pred$conf.low),
+           label = "More conservative",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(m3.1a_sentiment_pred$z_movie_liberal_vs_conservative_sentiment), y = min(m3.1a_sentiment_pred$conf.low),
+           label = "More liberal",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Controversiality ~ ΔL-C Moral Sentiment",
+    x = "ΔL-C Moral Sentiment",
+    y = "Predicted Controversiality",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  base_theme() +
+  theme(legend.position = "none")
+```
+
+```{r fig.width=12, fig.height=10, fig.dpi=300}
+m3.1_grid <- (m3.1_score_forest_plot / m3.1_sentiment_forest_plot) |
+             (m3.1a_score_plot / m3.1a_sentiment_plot)
+
+m3.1_grid <- m3.1_grid +
+  plot_layout(widths = c(1, 1)) +
+  plot_annotation(
+    title = "NLP Analysis of Within-Controversiality",
+    theme = theme(
+      plot.title = element_text(family = "Roboto Condensed", face = "bold", size = 20, hjust = 0),
+      plot.margin = unit(c(20, 20, 20, 20), "pt")
+    )
+  ) &
+  theme(plot.margin = unit(c(15, 15, 15, 15), "pt"))
+
+m3.1_grid
+
+save_figure(m3.1_grid, here(fig_dir, "m3.1_grid"), width = 12, height = 10)
+# smaller PNG with the pixel size of the image in the supplement
+save_png(m3.1_grid, here(fig_dir, "m3.1_grid_1387x1156.png"), width = 12, height = 10,
+         px_width = 1387, px_height = 1156)
+```
+
+## H4: The variance of movie reviews' moral language (liberal vs. conservative) predicts the polarization of audience scores
+
+### Table S8: M4.1
+
+```{r}
+m4.1_models <- list(
+  "M.Scores" = m4.1a_score,
+  "M.Scores + Complexity" = m4.1b_score,
+  "M.Sentiment" = m4.1a_sentiment,
+  "M.Sentiment + Complexity" = m4.1b_sentiment)
+```
+
+```{r}
+m4.1_table <- modelsummary(m4.1_models,
+             title = 'Table S8: Linear Models: Controversiality ~ Var(ΔL-C Review Morality)',
+             coef_map = c("z_var_review_liberal_vs_conservative_score" = "Var(ΔL-C Moral Score)",
+                          "z_var_review_liberal_vs_conservative_sentiment"	= "Var(ΔL-C Moral Sentiment)",
+                          "z_plot_complexity" = "Plot Complexity",
+                          "z_language_complexity" = "Language Complexity",
+                          "(Intercept)"),
+             estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+             statistic = NULL,
+             conf_level = .95,
+             stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+             fmt = 3,
+             notes = list('p-values: * < .05, ** < .01, *** < .001'),
+             gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+m4.1_table
+save_table(m4.1_table, here(table_dir, "m4.1_table.docx"))
+```
+
+### Figure S6
+
+```{r}
+# coefficients
+m4.1a_score_tidy <- tidy(m4.1a_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m4.1a_score")
+m4.1b_score_tidy <- tidy(m4.1b_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m4.1b_score")
+m4.1a_sentiment_tidy <- tidy(m4.1a_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m4.1a_sentiment")
+m4.1b_sentiment_tidy <- tidy(m4.1b_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m4.1b_sentiment")
+
+# predictions
+m4.1a_score_pred <- plot_predictions(
+  m4.1a_score,
+  condition = c("z_var_review_liberal_vs_conservative_score"),
+  draw = FALSE)
+
+m4.1a_sentiment_pred <- plot_predictions(
+  m4.1a_sentiment,
+  condition = c("z_var_review_liberal_vs_conservative_sentiment"),
+  draw = FALSE)
+```
+
+#### Forest plots
+
+```{r}
+# one predictor (the within-movie variance); grey point (no controls) sits 0.3 below its row
+create_lm_forest_plot_var <- function(with_controls_tidy, without_controls_tidy, plot_title) {
+
+  plot_dat <- bind_rows(
+    with_controls_tidy %>%
+      mutate(model_type = "Controls",
+             y_pos = case_when(
+               str_detect(term, "liberal_vs_conservative") ~ 4,
+               str_detect(term, "plot_complexity") ~ 3,
+               str_detect(term, "language_complexity") ~ 2,
+               term == "(Intercept)" ~ 1
+             )),
+    without_controls_tidy %>%
+      filter(str_detect(term, "liberal_vs_conservative")) %>%
+      mutate(model_type = "No Controls", y_pos = 3.7)
+  ) %>%
+    mutate(term_clean = case_when(
+      term == "(Intercept)" ~ "Intercept",
+      str_detect(term, "liberal_vs_conservative_score") ~ "Var(ΔL-C Moral Score)",
+      str_detect(term, "liberal_vs_conservative_sentiment") ~ "Var(ΔL-C Moral Sentiment)",
+      str_detect(term, "plot_complexity") ~ "Plot Complexity",
+      str_detect(term, "language_complexity") ~ "Language Complexity",
+      TRUE ~ term
+    ),
+    significance = case_when(
+      p.value < 0.001 ~ "***",
+      p.value < 0.01 ~ "**",
+      p.value < 0.05 ~ "*",
+      TRUE ~ ""
+    ))
+
+  ggplot(plot_dat, aes(x = estimate, y = y_pos)) +
+    geom_pointinterval(aes(xmin = conf.low, xmax = conf.high, color = model_type),
+                      size = 5, linewidth = 6, point_size = 3) +
+    geom_text(aes(label = significance, x = conf.low, color = model_type),
+              size = 6, hjust = 1.2, show.legend = FALSE) +
+    geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.6, linewidth = 0.6) +
+    scale_color_manual(values = c("Controls" = "black", "No Controls" = "grey60")) +
+    scale_x_continuous(limits = c(-0.4, 0.4), breaks = seq(-0.4, 0.4, 0.2)) +
+    scale_y_continuous(breaks = unique(plot_dat$y_pos[plot_dat$model_type == "Controls"]),
+                       labels = unique(plot_dat$term_clean[plot_dat$model_type == "Controls"])) +
+    labs(title = plot_title, x = "Estimate", y = "") +
+    base_theme() +
+    theme(legend.title = element_blank())
+}
+```
+
+```{r}
+m4.1_score_forest_plot <- create_lm_forest_plot_var(m4.1b_score_tidy, m4.1a_score_tidy, "Controversiality ~ Var(ΔL-C Moral Score)") + theme(legend.position = "none")
+m4.1_sentiment_forest_plot <- create_lm_forest_plot_var(m4.1b_sentiment_tidy, m4.1a_sentiment_tidy, "Controversiality ~ Var(ΔL-C Moral Sentiment)") + theme(legend.position = "bottom")
+```
+
+#### Prediction plots
+
+```{r}
+m4.1a_score_plot <- m4.1a_score_pred %>%
+  ggplot(aes(x = z_var_review_liberal_vs_conservative_score, y = estimate, ymin = conf.low, ymax = conf.high)) +
+  geom_lineribbon(alpha = 0.7, color = "black", fill = "#bcbddc") +
+  scale_y_continuous(limits = c(min(m4.1a_score_pred$conf.low) - 0.3, NA)) +
+  annotate("text", x = min(m4.1a_score_pred$z_var_review_liberal_vs_conservative_score), y = min(m4.1a_score_pred$conf.low - 0.3),
+           label = "Low variance",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(m4.1a_score_pred$z_var_review_liberal_vs_conservative_score), y = min(m4.1a_score_pred$conf.low - 0.3),
+           label = "High variance",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Controversiality ~ Var(ΔL-C Moral Score)",
+    x = "Var(ΔL-C Moral Score)",
+    y = "Predicted Controversiality",
+  ) +
+  base_theme() +
+  theme(legend.position = "none")
+
+m4.1a_sentiment_plot <- m4.1a_sentiment_pred %>%
+  ggplot(aes(x = z_var_review_liberal_vs_conservative_sentiment, y = estimate, ymin = conf.low, ymax = conf.high)) +
+  geom_lineribbon(alpha = 0.7, color = "black", fill = "#bcbddc") +
+  scale_y_continuous(limits = c(min(m4.1a_sentiment_pred$conf.low) - 0.3, NA)) +
+  annotate("text", x = min(m4.1a_sentiment_pred$z_var_review_liberal_vs_conservative_sentiment), y = min(m4.1a_sentiment_pred$conf.low - 0.3),
+           label = "Low variance",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(m4.1a_sentiment_pred$z_var_review_liberal_vs_conservative_sentiment), y = min(m4.1a_sentiment_pred$conf.low - 0.3),
+           label = "High variance",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Controversiality ~ Var(ΔL-C Moral Sentiment)",
+    x = "Var(ΔL-C Moral Sentiment)",
+    y = "Predicted Controversiality",
+  ) +
+  base_theme() +
+  theme(legend.position = "none")
+```
+
+```{r fig.width=12, fig.height=10, fig.dpi=300}
+m4.1_grid <- (m4.1_score_forest_plot / m4.1_sentiment_forest_plot) |
+             (m4.1a_score_plot / m4.1a_sentiment_plot)
+
+m4.1_grid <- m4.1_grid +
+  plot_layout(widths = c(1, 1)) +
+  plot_annotation(
+    title = "NLP Analysis of Controversiality",
+    theme = theme(
+      plot.title = element_text(family = "Roboto Condensed", face = "bold", size = 20, hjust = 0),
+      plot.margin = unit(c(20, 20, 20, 20), "pt")
+    )
+  ) &
+  theme(plot.margin = unit(c(15, 15, 15, 15), "pt"))
+
+m4.1_grid
+
+save_figure(m4.1_grid, here(fig_dir, "m4.1_grid"), width = 12, height = 10)
+```

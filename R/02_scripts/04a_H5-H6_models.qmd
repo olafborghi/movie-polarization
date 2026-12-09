@@ -1,0 +1,129 @@
+---
+title: "Movie analysis: RQ3, H5 and H6 models (cast diversity)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)       # paths relative to the project root
+  library(tidyverse)  # dplyr, ggplot2 and friends
+  library(lme4)       # linear mixed models
+  library(lmerTest)   # p-values for linear mixed models (Satterthwaite)
+})
+
+source(here("02_scripts", "_helpers.R"))
+```
+
+```{r directories, include=FALSE}
+data_dir  <- here("01_data", "analysis")
+model_dir <- here("03_output", "models", "RQ3")
+
+dir.create(model_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+```{r load-data}
+load(here(data_dir, "movie_dat.RData"))
+load(here(data_dir, "review_dat.RData"))
+load(here(data_dir, "contro_dat.RData"))
+```
+
+Reviewer type (audience or critic) is dummy-coded with audiences as the reference category.
+
+```{r}
+review_dat_z <- review_dat_z %>%
+  mutate(reviewer_type = factor(reviewer_type,
+                         levels = c("audience", "critics")))
+
+contrasts(review_dat_z$reviewer_type)
+```
+
+# RQ3: Are differences between critics' and audiences' ratings and within-audience polarization associated with the diversity of a movie's cast?
+
+## H5: Diverse movie casts predict higher critic scores (vs. audiences) (beyond the effects of movie complexity)
+
+### M5.1: linear models (movie level, Table S9)
+
+#### M5.1A
+
+```{r}
+m5.1a <- lm(z_RTcritic_audience_diff ~ z_gender_diversity + z_ethnic_diversity, data = movie_dat_z)
+summary(m5.1a)
+
+saveRDS(m5.1a, here(model_dir, "m5.1a.rds"))
+rm(m5.1a); invisible(gc())
+```
+
+#### M5.1B
+
+```{r}
+m5.1b <- lm(z_RTcritic_audience_diff ~ z_gender_diversity + z_ethnic_diversity + z_plot_complexity + z_language_complexity, data = movie_dat_z)
+summary(m5.1b)
+
+saveRDS(m5.1b, here(model_dir, "m5.1b.rds"))
+rm(m5.1b); invisible(gc())
+```
+
+### M5.2: linear mixed models (review level, Table S10)
+
+#### M5.2A
+
+```{r}
+m5.2a <- lmer(z_normalized_rating ~ z_gender_diversity*reviewer_type + z_ethnic_diversity*reviewer_type +
+                (reviewer_type|rotten_id), data = review_dat_z)
+summary(m5.2a)
+
+saveRDS(m5.2a, here(model_dir, "m5.2a.rds"))
+rm(m5.2a); invisible(gc())
+```
+
+#### M5.2B
+
+```{r}
+# the default optimizer raised a convergence warning (max|grad| slightly above tolerance), so the model is fitted with bobyqa (as r5.2b in 05b)
+m5.2b <- lmer(z_normalized_rating ~  z_gender_diversity*reviewer_type + z_ethnic_diversity*reviewer_type +
+                z_plot_complexity + z_language_complexity + (reviewer_type|rotten_id),
+              control = lmerControl(optimizer = "bobyqa"), data = review_dat_z)
+summary(m5.2b)
+
+saveRDS(m5.2b, here(model_dir, "m5.2b.rds"))
+rm(m5.2b); invisible(gc())
+```
+
+## H6: Diverse movie casts predict the polarization of audience review scores (beyond the effects of movie complexity)
+
+### M6.1: linear models (movie level, Table S11)
+
+#### M6.1A
+
+```{r}
+m6.1a = lm(z_H_contro ~ z_gender_diversity  + z_ethnic_diversity, data = contro_dat_z)
+summary(m6.1a)
+
+saveRDS(m6.1a, here(model_dir, "m6.1a.rds"))
+rm(m6.1a); invisible(gc())
+```
+
+#### M6.1B
+
+```{r}
+m6.1b = lm(z_H_contro ~ z_gender_diversity  + z_ethnic_diversity +
+                z_plot_complexity + z_language_complexity, data = contro_dat_z)
+summary(m6.1b)
+
+saveRDS(m6.1b, here(model_dir, "m6.1b.rds"))
+rm(m6.1b); invisible(gc())
+```

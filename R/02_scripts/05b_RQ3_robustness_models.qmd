@@ -1,0 +1,257 @@
+---
+title: "Movie analysis: RQ3 robustness models and tables (cast diversity without intersectionality)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)          # paths relative to the project root
+  library(tidyverse)     # dplyr, ggplot2 and friends
+  library(lme4)          # linear mixed models
+  library(lmerTest)      # p-values for linear mixed models (Satterthwaite)
+  library(modelsummary)  # regression tables
+  library(tinytable)     # tables
+  library(broom)         # tidy model output
+  library(broom.mixed)   # tidy output of mixed models
+})
+
+source(here("02_scripts", "_helpers.R"))
+```
+
+```{r directories, include=FALSE}
+data_dir      <- here("01_data", "analysis")
+table_dir     <- here("03_output", "tables", "robustness")
+model_dir     <- here("03_output", "models", "robustness")
+RQ3_model_dir <- here("03_output", "models", "RQ3")
+
+for (d in c(table_dir, model_dir)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+The robustness models use gender and ethnic diversity scores without the intersectionality component
+(`*_diversity_no_intersect`). These are the proportion of women and of non-White actors among the five main characters.
+
+```{r load-data}
+load(here(data_dir, "movie_dat.RData"))
+load(here(data_dir, "review_dat.RData"))
+load(here(data_dir, "contro_dat.RData"))
+```
+
+Reviewer type (audience or critic) is dummy-coded with audiences as the reference category.
+
+```{r}
+review_dat_z <- review_dat_z %>%
+  mutate(reviewer_type = factor(reviewer_type,
+                         levels = c("audience", "critics")))
+
+contrasts(review_dat_z$reviewer_type)
+```
+
+# RQ3 robustness: cast diversity without the intersectionality component
+
+## Table S16: linear models of the critic-audience difference (movie level)
+
+### R5.1A
+
+```{r}
+r5.1a <- lm(z_RTcritic_audience_diff ~ z_gender_diversity_no_intersect + z_ethnic_diversity_no_intersect, data = movie_dat_z)
+summary(r5.1a)
+
+saveRDS(r5.1a, here(model_dir, "r5.1a.rds"))
+```
+
+### R5.1B
+
+```{r}
+r5.1b <- lm(z_RTcritic_audience_diff ~ z_gender_diversity_no_intersect + z_ethnic_diversity_no_intersect + z_plot_complexity + z_language_complexity, data = movie_dat_z)
+summary(r5.1b)
+
+saveRDS(r5.1b, here(model_dir, "r5.1b.rds"))
+```
+
+### Table S16
+
+```{r}
+m5.1a <- readRDS(here(RQ3_model_dir, "m5.1a.rds"))
+m5.1b <- readRDS(here(RQ3_model_dir, "m5.1b.rds"))
+
+r5.1_models <- list(
+  "Diversity" = m5.1a,
+  "Diversity (No Intersectionality)" = r5.1a,
+  "Diversity + Complexity" = m5.1b,
+  "Diversity (No Intersectionality) + Complexity" = r5.1b)
+```
+
+```{r}
+r5.1_table <- modelsummary(r5.1_models,
+                           title = 'Table S16: Linear Models: ΔCritic–Audience ~ Cast Diversity',
+                           coef_map = c("z_gender_diversity" = "Gender Diversity",
+                                        "z_ethnic_diversity"	= "Ethnic Diversity",
+                                        "z_gender_diversity_no_intersect" = "Gender Diversity (No Intersectionality)",
+                                        "z_ethnic_diversity_no_intersect"	= "Ethnic Diversity (No Intersectionality)",
+                                        "z_plot_complexity" = "Plot Complexity",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+r5.1_table
+save_table(r5.1_table, here(table_dir, "r5.1_table.docx"))
+```
+
+```{r}
+rm(r5.1a, r5.1b, m5.1a, m5.1b, r5.1_models); invisible(gc())
+```
+
+## Table S17: linear mixed models of the ratings (review level)
+
+Each model is saved and removed from memory before the next one is fitted. The table is built
+afterwards from the saved models.
+
+### R5.2A
+
+```{r}
+r5.2a <- lmer(z_normalized_rating ~ z_gender_diversity_no_intersect*reviewer_type + z_ethnic_diversity_no_intersect*reviewer_type +
+                (reviewer_type|rotten_id), data = review_dat_z)
+summary(r5.2a)
+
+saveRDS(r5.2a, here(model_dir, "r5.2a.rds"))
+rm(r5.2a); invisible(gc())
+```
+
+### R5.2B
+
+```{r}
+r5.2b <- lmer(z_normalized_rating ~  z_gender_diversity_no_intersect*reviewer_type + z_ethnic_diversity_no_intersect*reviewer_type +
+                z_plot_complexity + z_language_complexity + (reviewer_type|rotten_id),
+              control = lmerControl(optimizer = "bobyqa"), data = review_dat_z)
+summary(r5.2b)
+
+saveRDS(r5.2b, here(model_dir, "r5.2b.rds"))
+rm(r5.2b); invisible(gc())
+```
+
+```{r}
+# the review data are not needed further
+rm(review_dat_z); invisible(gc())
+```
+
+### Table S17
+
+```{r}
+m5.2a <- readRDS(here(RQ3_model_dir, "m5.2a.rds"))
+m5.2b <- readRDS(here(RQ3_model_dir, "m5.2b.rds"))
+r5.2a <- readRDS(here(model_dir, "r5.2a.rds"))
+r5.2b <- readRDS(here(model_dir, "r5.2b.rds"))
+
+r5.2_models <- list(
+  "Diversity" = m5.2a,
+  "Diversity (No Intersectionality)" = r5.2a,
+  "Diversity + Complexity" = m5.2b,
+  "Diversity (No Intersectionality) + Complexity" = r5.2b)
+```
+
+```{r}
+r5.2_table <- modelsummary(r5.2_models,
+                           title = 'Table S17: Linear Mixed Models: Ratings ~ Cast Diversity',
+                           coef_map = c("z_gender_diversity" = "Gender Diversity",
+                                        "z_ethnic_diversity"	= "Ethnic Diversity",
+                                        "z_gender_diversity_no_intersect" = "Gender Diversity (No Intersectionality)",
+                                        "z_ethnic_diversity_no_intersect"	= "Ethnic Diversity (No Intersectionality)",
+                                        "reviewer_typecritics" = "Reviewer Type (Cr vs. Au)",
+                                        "z_gender_diversity:reviewer_typecritics" = "Reviewer (Cr vs. Au) x Gender Diversity",
+                                        "z_gender_diversity_no_intersect:reviewer_typecritics" = "Reviewer (Cr vs. Au) x Gender Diversity (No Intersectionality)",
+                                        "reviewer_typecritics:z_ethnic_diversity" = "Reviewer (Cr vs. Au) x Ethnic Diversity",
+                                        "reviewer_typecritics:z_ethnic_diversity_no_intersect" = "Reviewer (Cr vs. Au) x Ethnic Diversity (No Intersectionality)",
+                                        "z_plot_complexity" = "Plot Complexity",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+r5.2_table
+save_table(r5.2_table, here(table_dir, "r5.2_table.docx"))
+```
+
+```{r}
+rm(m5.2a, m5.2b, r5.2a, r5.2b, r5.2_models); invisible(gc())
+```
+
+## Table S18: linear models of within-audience polarization (movie level)
+
+### R6.1A
+
+```{r}
+r6.1a = lm(z_H_contro ~ z_gender_diversity_no_intersect  + z_ethnic_diversity_no_intersect, data = contro_dat_z)
+summary(r6.1a)
+
+saveRDS(r6.1a, here(model_dir, "r6.1a.rds"))
+```
+
+### R6.1B
+
+```{r}
+r6.1b = lm(z_H_contro ~ z_gender_diversity_no_intersect  + z_ethnic_diversity_no_intersect +
+             z_plot_complexity + z_language_complexity, data = contro_dat_z)
+summary(r6.1b)
+
+saveRDS(r6.1b, here(model_dir, "r6.1b.rds"))
+```
+
+### Table S18
+
+```{r}
+m6.1a <- readRDS(here(RQ3_model_dir, "m6.1a.rds"))
+m6.1b <- readRDS(here(RQ3_model_dir, "m6.1b.rds"))
+
+r6.1_models <- list(
+  "Diversity" = m6.1a,
+  "Diversity (No Intersectionality)" = r6.1a,
+  "Diversity + Complexity" = m6.1b,
+  "Diversity (No Intersectionality) + Complexity" = r6.1b)
+```
+
+```{r}
+r6.1_table <- modelsummary(r6.1_models,
+                           title = 'Table S18: Linear Models: Controversiality ~ Cast Diversity',
+                           coef_map = c("z_gender_diversity" = "Gender Diversity",
+                                        "z_ethnic_diversity"	= "Ethnic Diversity",
+                                        "z_gender_diversity_no_intersect" = "Gender Diversity (No Intersectionality)",
+                                        "z_ethnic_diversity_no_intersect"	= "Ethnic Diversity (No Intersectionality)",
+                                        "z_plot_complexity" = "Plot Complexity",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+r6.1_table
+save_table(r6.1_table, here(table_dir, "r6.1_table.docx"))
+```

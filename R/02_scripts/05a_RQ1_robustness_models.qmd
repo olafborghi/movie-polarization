@@ -1,0 +1,284 @@
+---
+title: "Movie analysis: RQ1 robustness models and tables (Wikipedia-based plot complexity)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)          # paths relative to the project root
+  library(tidyverse)     # dplyr, ggplot2 and friends
+  library(lme4)          # linear mixed models
+  library(lmerTest)      # p-values for linear mixed models (Satterthwaite)
+  library(modelsummary)  # regression tables
+  library(tinytable)     # tables
+  library(broom)         # tidy model output
+  library(broom.mixed)   # tidy output of mixed models
+})
+
+source(here("02_scripts", "_helpers.R"))
+```
+
+```{r directories, include=FALSE}
+data_dir      <- here("01_data", "analysis")
+table_dir     <- here("03_output", "tables", "robustness")
+model_dir     <- here("03_output", "models", "robustness")
+RQ1_model_dir <- here("03_output", "models", "RQ1")
+
+for (d in c(table_dir, model_dir)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+```{r load-data}
+load(here(data_dir, "movie_dat.RData"))
+load(here(data_dir, "review_dat.RData"))
+```
+
+Reviewer type (audience or critic) is dummy-coded with audiences as the reference category.
+
+```{r}
+review_dat_z <- review_dat_z %>%
+  mutate(reviewer_type = factor(reviewer_type,
+                         levels = c("audience", "critics")))
+
+contrasts(review_dat_z$reviewer_type)
+```
+
+Review date as a date and its z-score (control variable). The month names are parsed in the C locale
+(set in `_helpers.R`).
+
+```{r}
+review_dat_z$creation_date <- as.Date(review_dat_z$creation_date, format = "%b %d, %Y")
+review_dat_z$z_creation_date <- as.numeric(scale(review_dat_z$creation_date))
+```
+
+# RQ1 robustness: plot complexity coded from Wikipedia plot summaries
+
+## Correlation between the two plot complexity measures
+
+```{r}
+cor.test(movie_dat_z$z_plot_complexity, movie_dat_z$z_wiki_complexity)
+```
+
+## Table S13: linear models with movie script morality (movie level)
+
+### R1.1B Score
+
+```{r}
+r1.1b_score <- lm(z_RTcritic_audience_diff ~ z_movie_liberal_vs_conservative_score +
+                    z_wiki_complexity + z_language_complexity, data = movie_dat_z)
+summary(r1.1b_score)
+
+saveRDS(r1.1b_score, here(model_dir, "r1.1b_score.rds"))
+```
+
+### R1.1B Sentiment
+
+```{r}
+r1.1b_sentiment <- lm(z_RTcritic_audience_diff ~ z_movie_liberal_vs_conservative_sentiment +
+                        z_wiki_complexity + z_language_complexity, data = movie_dat_z)
+summary(r1.1b_sentiment)
+
+saveRDS(r1.1b_sentiment, here(model_dir, "r1.1b_sentiment.rds"))
+```
+
+### Table S13
+
+```{r}
+m1.1b_score <- readRDS(here(RQ1_model_dir, "m1.1b_score.rds"))
+m1.1b_sentiment <- readRDS(here(RQ1_model_dir, "m1.1b_sentiment.rds"))
+
+r1.1_models <- list(
+  "M.Scores + Complexity" = m1.1b_score,
+  "R.Scores + Wiki Complexity" = r1.1b_score,
+  "M.Sentiment + Complexity" = m1.1b_sentiment,
+  "R.Sentiment + Wiki Complexity" = r1.1b_sentiment)
+```
+
+```{r}
+r1.1_table <- modelsummary(r1.1_models,
+                           title = 'Table S13: Linear Models: ΔCritic–Audience ~ ΔL-C Movie Morality',
+                           coef_map = c("z_movie_liberal_vs_conservative_score" = "ΔL-C Moral Score",
+                                        "z_movie_liberal_vs_conservative_sentiment"	= "ΔL-C Moral Sentiment",
+                                        "z_plot_complexity" = "Plot Complexity",
+                                        "z_wiki_complexity" = "Plot Complexity (Wikipedia Coded)",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+r1.1_table
+save_table(r1.1_table, here(table_dir, "r1.1_table.docx"))
+```
+
+```{r}
+rm(r1.1b_score, r1.1b_sentiment, m1.1b_score, m1.1b_sentiment, r1.1_models); invisible(gc())
+```
+
+## Mixed models of Tables S14 and S15 (review level)
+
+Each model is saved and removed from memory before the next one is fitted. The tables are built
+afterwards from the saved models.
+
+### R1.2B Score (Table S14)
+
+```{r}
+r1.2b_score <- lmer(z_normalized_rating ~ z_movie_liberal_vs_conservative_score * reviewer_type +
+                      z_wiki_complexity + z_language_complexity + (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+
+summary(r1.2b_score)
+
+saveRDS(r1.2b_score, here(model_dir, "r1.2b_score.rds"))
+rm(r1.2b_score); invisible(gc())
+```
+
+### R1.2B Sentiment (Table S14)
+
+```{r}
+r1.2b_sentiment <- lmer(z_normalized_rating ~ z_movie_liberal_vs_conservative_sentiment * reviewer_type +
+                          z_wiki_complexity + z_language_complexity +
+                          (reviewer_type | rotten_id), REML = TRUE,
+                        control = lmerControl(optimizer = "bobyqa"), data = review_dat_z)
+
+summary(r1.2b_sentiment)
+
+saveRDS(r1.2b_sentiment, here(model_dir, "r1.2b_sentiment.rds"))
+rm(r1.2b_sentiment); invisible(gc())
+```
+
+### R2.1B Score (Table S15)
+
+```{r}
+r2.1b_score <- lmer(z_normalized_rating ~ z_review_liberal_vs_conservative_score * reviewer_type +
+                      z_wiki_complexity + z_language_complexity + z_creation_date +
+                      (reviewer_type | rotten_id),
+                    REML = TRUE, data = review_dat_z)
+
+summary(r2.1b_score)
+
+saveRDS(r2.1b_score, here(model_dir, "r2.1b_score.rds"))
+rm(r2.1b_score); invisible(gc())
+```
+
+### R2.1B Sentiment (Table S15)
+
+```{r}
+r2.1b_sentiment <- lmer(z_normalized_rating ~ z_review_liberal_vs_conservative_sentiment * reviewer_type +
+                          z_wiki_complexity + z_language_complexity + z_creation_date +
+                          (reviewer_type | rotten_id),
+                        REML = TRUE, data = review_dat_z)
+
+summary(r2.1b_sentiment)
+
+saveRDS(r2.1b_sentiment, here(model_dir, "r2.1b_sentiment.rds"))
+rm(r2.1b_sentiment); invisible(gc())
+```
+
+```{r}
+# the review data are not needed for the tables
+rm(review_dat_z); invisible(gc())
+```
+
+## Table S14: linear mixed models with movie script morality (review level)
+
+```{r}
+m1.2b_score <- readRDS(here(RQ1_model_dir, "m1.2b_score.rds"))
+m1.2b_sentiment <- readRDS(here(RQ1_model_dir, "m1.2b_sentiment.rds"))
+r1.2b_score <- readRDS(here(model_dir, "r1.2b_score.rds"))
+r1.2b_sentiment <- readRDS(here(model_dir, "r1.2b_sentiment.rds"))
+
+r1.2_models <- list(
+  "M.Scores + Complexity" = m1.2b_score,
+  "R.Scores + Wiki Complexity" = r1.2b_score,
+  "M.Sentiment + Complexity" = m1.2b_sentiment,
+  "R.Sentiment + Wiki Complexity" = r1.2b_sentiment)
+```
+
+```{r}
+r1.2_table <- modelsummary(r1.2_models,
+                           title = 'Table S14: Linear Mixed Models: Ratings ~ ΔL-C Movie Morality',
+                           coef_map = c("z_movie_liberal_vs_conservative_score" = "ΔL-C Moral Score",
+                                        "z_movie_liberal_vs_conservative_sentiment"	= "ΔL-C Moral Sentiment",
+                                        "reviewer_typecritics" = "Reviewer (Cr vs. Au)",
+                                        "z_movie_liberal_vs_conservative_score:reviewer_typecritics" = "Reviewer (Cr vs. Au) x ΔL-C Moral Score",
+                                        "z_movie_liberal_vs_conservative_sentiment:reviewer_typecritics" = "Reviewer (Cr vs. Au) x ΔL-C Moral Sentiment",
+                                        "z_plot_complexity" = "Plot Complexity",
+                                        "z_wiki_complexity" = "Plot Complexity (Wikipedia Coded)",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+r1.2_table
+save_table(r1.2_table, here(table_dir, "r1.2_table.docx"))
+```
+
+```{r}
+rm(m1.2b_score, m1.2b_sentiment, r1.2b_score, r1.2b_sentiment, r1.2_models); invisible(gc())
+```
+
+## Table S15: linear mixed models with review morality (review level)
+
+```{r}
+m2.1b_score <- readRDS(here(RQ1_model_dir, "m2.1b_score.rds"))
+m2.1b_sentiment <- readRDS(here(RQ1_model_dir, "m2.1b_sentiment.rds"))
+r2.1b_score <- readRDS(here(model_dir, "r2.1b_score.rds"))
+r2.1b_sentiment <- readRDS(here(model_dir, "r2.1b_sentiment.rds"))
+
+r2.1_models <- list(
+  "M.Scores + Complexity" = m2.1b_score,
+  "R.Scores + Wiki Complexity" = r2.1b_score,
+  "M.Sentiment + Complexity" = m2.1b_sentiment,
+  "R.Sentiment + Wiki Complexity" = r2.1b_sentiment)
+```
+
+```{r}
+r2.1_table <- modelsummary(r2.1_models,
+                           title = 'Table S15: Linear Mixed Models: Ratings ~ ΔL-C Review Morality',
+                           coef_map = c("z_review_liberal_vs_conservative_score" = "ΔL-C Moral Score",
+                                        "z_review_liberal_vs_conservative_sentiment"	= "ΔL-C Moral Sentiment",
+                                        "reviewer_typecritics" = "Reviewer (Cr vs. Au)",
+                                        "z_review_liberal_vs_conservative_score:reviewer_typecritics" = "Reviewer (Cr vs. Au) x ΔL-C Moral Score",
+                                        "z_review_liberal_vs_conservative_sentiment:reviewer_typecritics" = "Reviewer (Cr vs. Au) x ΔL-C Moral Sentiment",
+                                        "z_plot_complexity" = "Plot Complexity",
+                                        "z_wiki_complexity" = "Plot Complexity (Wikipedia Coded)",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "z_creation_date" = "Review Date",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+r2.1_table
+save_table(r2.1_table, here(table_dir, "r2.1_table.docx"))
+```
+
+```{r}
+rm(m2.1b_score, m2.1b_sentiment, r2.1b_score, r2.1b_sentiment, r2.1_models); invisible(gc())
+```

@@ -1,0 +1,5 @@
+"Predictor","Reviewer","Estimate","SE","p","95% CI Low","95% CI High"
+"ΔL-C Moral Score","audience","-0.058","0.000","0","-0.059","-0.057"
+"ΔL-C Moral Score","critics","-0.018","0.002","0","-0.022","-0.014"
+"ΔL-C Moral Sentiment","audience","-0.011","0.000","0","-0.012","-0.010"
+"ΔL-C Moral Sentiment","critics","0.010","0.002","0","0.006","0.015"

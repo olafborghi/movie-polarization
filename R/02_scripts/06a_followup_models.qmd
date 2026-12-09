@@ -1,0 +1,223 @@
+---
+title: "Movie analysis: follow-up models, tables and figures (movie complexity)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)             # paths relative to the project root
+  library(tidyverse)        # dplyr, ggplot2 and friends
+  library(lme4)             # linear mixed models
+  library(lmerTest)         # p-values for linear mixed models (Satterthwaite)
+  library(marginaleffects)  # predictions
+  library(modelsummary)     # regression tables
+  library(tinytable)        # tables
+  library(ggdist)           # interval geoms
+  library(patchwork)        # combine plots
+  library(showtext)         # fonts in figures
+  library(broom)            # tidy model output
+  library(broom.mixed)      # tidy output of mixed models
+})
+
+source(here("02_scripts", "_helpers.R"))
+setup_fonts()
+theme_set(theme_clean())
+```
+
+```{r directories, include=FALSE}
+data_dir  <- here("01_data", "analysis")
+fig_dir   <- here("03_output", "figures", "followup")
+table_dir <- here("03_output", "tables", "followup")
+model_dir <- here("03_output", "models", "followup")
+
+for (d in c(fig_dir, table_dir, model_dir)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+```{r load-data}
+load(here(data_dir, "review_dat.RData"))
+```
+
+Reviewer type (audience or critic) is dummy-coded with audiences as the reference category.
+
+```{r}
+review_dat_z <- review_dat_z %>%
+  mutate(reviewer_type = factor(reviewer_type,
+                         levels = c("audience", "critics")))
+
+contrasts(review_dat_z$reviewer_type)
+```
+
+# Follow-up: critic and audience ratings and movie complexity
+
+## Models
+
+Each model is saved, its predictions for Figure S8 are computed, and it is removed from memory before
+the next model is fitted.
+
+### F1A: plot complexity
+
+```{r}
+f1a <- lmer(z_normalized_rating ~ reviewer_type * z_plot_complexity +
+                      (reviewer_type | rotten_id), REML = TRUE, data = review_dat_z)
+
+summary(f1a)
+
+saveRDS(f1a, here(model_dir, "f1a.rds"))
+```
+
+```{r}
+# predictions (population level: re.form = NA)
+f1a_pred <- plot_predictions(
+  f1a,
+  condition = c("z_plot_complexity", "reviewer_type"), re.form = NA,
+  draw = FALSE)
+
+rm(f1a); invisible(gc())
+```
+
+### F1B: linguistic complexity
+
+```{r}
+f1b <- lmer(z_normalized_rating ~ z_language_complexity * reviewer_type +
+                          (reviewer_type | rotten_id), control = lmerControl(optimizer = "bobyqa"),
+           REML = TRUE, data = review_dat_z)
+
+summary(f1b)
+
+saveRDS(f1b, here(model_dir, "f1b.rds"))
+```
+
+```{r}
+# predictions (population level: re.form = NA)
+f1b_pred <- plot_predictions(f1b,
+                            condition = c("z_language_complexity", "reviewer_type"), re.form = NA,
+                            draw = FALSE)
+
+rm(f1b); invisible(gc())
+```
+
+```{r}
+# the review data are not needed further
+rm(review_dat_z); invisible(gc())
+```
+
+## Table S19
+
+```{r}
+f1a <- readRDS(here(model_dir, "f1a.rds"))
+f1b <- readRDS(here(model_dir, "f1b.rds"))
+
+f1_models <- list(
+  "Plot Complexity" = f1a,
+  "Language Complexity" = f1b)
+```
+
+```{r}
+f1_table <- modelsummary(f1_models,
+                           title = 'Table S19: Linear Mixed Models: Ratings ~ Reviewer Type x Complexity',
+                           coef_map = c("z_plot_complexity" = "Plot Complexity",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "reviewer_typecritics" = "Reviewer (Cr vs. Au)",
+                                        "reviewer_typecritics:z_plot_complexity" = "Reviewer (Cr vs. Au) x Plot Complexity",
+                                        "z_language_complexity:reviewer_typecritics" = "Reviewer (Cr vs. Au) x Language Complexity",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+f1_table
+save_table(f1_table, here(table_dir, "f1_table.docx"))
+```
+
+```{r}
+rm(f1a, f1b, f1_models); invisible(gc())
+```
+
+## Figure S8
+
+```{r}
+f1a_plot <- f1a_pred %>%
+  ggplot(aes(x = z_plot_complexity,
+             y = estimate, ymin = conf.low, ymax = conf.high,
+             color = reviewer_type, fill = reviewer_type)) +
+  geom_lineribbon(alpha = 0.6) +
+  scale_color_manual(values = c("critics" = col_cr_dark, "audience" = col_au_dark)) +
+  scale_fill_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_y_continuous(limits = c(min(f1a_pred$conf.low) - 0.05, NA)) +
+  annotate("text", x = min(f1a_pred$z_plot_complexity), y = min(f1a_pred$conf.low - 0.05),
+           label = "Lower complexity",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(f1a_pred$z_plot_complexity), y = min(f1a_pred$conf.low - 0.05),
+           label = "Higher complexity",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Rating ~ Plot Complexity × Reviewer",
+    x = "Plot Complexity",
+    y = "Predicted Rating",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  theme_clean(scale = 1.1) +
+  theme(legend.position = "none")
+
+f1b_plot <- f1b_pred %>%
+  ggplot(aes(x = z_language_complexity,
+             y = estimate, ymin = conf.low, ymax = conf.high,
+             color = reviewer_type, fill = reviewer_type)) +
+  geom_lineribbon(alpha = 0.6) +
+  scale_color_manual(values = c("critics" = col_cr_dark, "audience" = col_au_dark)) +
+  scale_fill_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_y_continuous(limits = c(min(f1b_pred$conf.low) - 0.05, NA)) +
+  annotate("text", x = min(f1b_pred$z_language_complexity), y = min(f1b_pred$conf.low - 0.05),
+           label = "Lower complexity",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(f1b_pred$z_language_complexity), y = min(f1b_pred$conf.low - 0.05),
+           label = "Higher complexity",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Rating ~ Linguistic Complexity × Reviewer",
+    x = "Linguistic Complexity",
+    y = "Predicted Rating",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  theme_clean(scale = 1.1) +
+  theme(legend.position = "bottom")
+```
+
+```{r fig.width=12, fig.height=6, fig.dpi=300}
+f1.grid <- f1a_plot + f1b_plot
+
+f1.grid <- f1.grid +
+  plot_layout(widths = c(1, 1), guides = "collect") +
+  plot_annotation(
+    title = "NLP Analysis of Movie Scripts",
+    theme = theme(
+      plot.title = element_text(family = "Roboto Condensed", face = "bold", size = 20, hjust = 0),
+      plot.margin = unit(c(20, 20, 20, 20), "pt")
+    )
+  ) &
+  theme(plot.margin = unit(c(15, 15, 15, 15), "pt"))
+
+f1.grid
+
+save_figure(f1.grid, here(fig_dir, "f1.grid"), width = 12, height = 6)
+```

@@ -1,0 +1,561 @@
+---
+title: "Movie analysis: RQ1, H2 tables and figures (review morality)"
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    embed-resources: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(fig.align = "center", fig.retina = 3,
+                      fig.width = 6, fig.height = (6 * 0.618),
+                      out.width = "90%", collapse = FALSE)
+```
+
+## Setup
+
+```{r libraries}
+suppressPackageStartupMessages({
+  library(here)             # paths relative to the project root
+  library(tidyverse)        # dplyr, ggplot2 and friends
+  library(lme4)             # linear mixed models
+  library(lmerTest)         # p-values for linear mixed models (Satterthwaite)
+  library(marginaleffects)  # predictions and simple slopes
+  library(modelsummary)     # regression tables
+  library(tinytable)        # tables
+  library(ggdist)           # interval geoms
+  library(patchwork)        # combine plots
+  library(showtext)         # fonts in figures
+  library(broom)            # tidy model output
+  library(broom.mixed)      # tidy output of mixed models
+})
+
+source(here("02_scripts", "_helpers.R"))
+setup_fonts()
+theme_set(theme_clean())
+```
+
+```{r directories, include=FALSE}
+fig_dir   <- here("03_output", "figures", "RQ1")
+table_dir <- here("03_output", "tables", "RQ1")
+model_dir <- here("03_output", "models", "RQ1")
+
+for (d in c(fig_dir, table_dir)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Data
+
+Tables and figures are built from the saved models only; no data are loaded.
+
+# RQ1: Are differences between critics' and audiences' review scores associated with the moral language used in movie scripts and their reviews?
+
+## H2: Moral language (liberal vs. conservative) differences in critic vs. audience reviews predict differences in critic vs. audience scores (beyond the effects of movie complexity and year of review)
+
+### Table S5: M2.1 (linear mixed models, review level)
+
+```{r}
+m2.1a_score <- readRDS(here(model_dir, "m2.1a_score.rds"))
+m2.1b_score <- readRDS(here(model_dir, "m2.1b_score.rds"))
+m2.1a_sentiment <- readRDS(here(model_dir, "m2.1a_sentiment.rds"))
+m2.1b_sentiment <- readRDS(here(model_dir, "m2.1b_sentiment.rds"))
+
+m2.1_models <- list(
+  "M.Scores" = m2.1a_score,
+  "M.Scores + Complexity" = m2.1b_score,
+  "M.Sentiment" = m2.1a_sentiment,
+  "M.Sentiment + Complexity" = m2.1b_sentiment)
+```
+
+```{r}
+m2.1_table <- modelsummary(m2.1_models,
+             title = 'Table S5: Linear Mixed Models: Ratings ~ ΔL-C Review Morality',
+             coef_map = c("z_review_liberal_vs_conservative_score" = "ΔL-C Moral Score",
+                          "z_review_liberal_vs_conservative_sentiment"	= "ΔL-C Moral Sentiment",
+                          "reviewer_typecritics" = "Reviewer (Cr vs. Au)",
+                          "z_review_liberal_vs_conservative_score:reviewer_typecritics" = "Reviewer (Cr vs. Au) x ΔL-C Moral Score",
+                          "z_review_liberal_vs_conservative_sentiment:reviewer_typecritics" = "Reviewer (Cr vs. Au) x ΔL-C Moral Sentiment",
+                          "z_plot_complexity" = "Plot Complexity",
+                          "z_language_complexity" = "Language Complexity",
+                          "z_creation_date" = "Review Date",
+                          "(Intercept)"),
+             estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+             statistic = NULL,
+             conf_level = .95,
+             stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+             fmt = 3,
+             notes = list('p-values: * < .05, ** < .01, *** < .001'),
+             gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+m2.1_table
+save_table(m2.1_table, here(table_dir, "m2.1_table.docx"))
+```
+
+### M2.1 simple slopes by reviewer type
+
+```{r}
+m2.1a_score_slopes <- avg_slopes(m2.1a_score, variables = "z_review_liberal_vs_conservative_score", by = "reviewer_type") %>%
+  as_tibble() %>%
+  mutate(Predictor = "ΔL-C Moral Score")
+m2.1a_sentiment_slopes <- avg_slopes(m2.1a_sentiment, variables = "z_review_liberal_vs_conservative_sentiment", by = "reviewer_type") %>%
+  as_tibble() %>%
+  mutate(Predictor = "ΔL-C Moral Sentiment")
+```
+
+```{r}
+m2.1a_slopes <- bind_rows(m2.1a_score_slopes, m2.1a_sentiment_slopes) %>%
+  select(Predictor,
+         Reviewer = reviewer_type,
+         Estimate = estimate,
+         SE = std.error,
+         p = p.value,
+         "95% CI Low" = conf.low,
+         "95% CI High" = conf.high)
+
+m2.1a_slopes_table <- m2.1a_slopes %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  tt()
+
+m2.1a_slopes_table
+save_table(m2.1a_slopes_table, here(table_dir, "m2.1a_slopes_table.docx"))
+```
+
+### Figure 4
+
+Left: estimates of the models with and without controls. Right: predictions of the models without controls.
+
+```{r}
+# coefficients
+m2.1a_score_tidy <- tidy(m2.1a_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m2.1a_score")
+m2.1b_score_tidy <- tidy(m2.1b_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m2.1b_score")
+m2.1a_sentiment_tidy <- tidy(m2.1a_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m2.1a_sentiment")
+m2.1b_sentiment_tidy <- tidy(m2.1b_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "m2.1b_sentiment")
+
+# Predictions (population level: re.form = NA) are drawn for the 1st to 99th percentile of the review-level
+# predictor. Over the full observed range (about -28 to +33 SD) the two lines would cross far beyond the
+# 99.9th percentile of reviews. PRED_Q <- c(0, 1) gives the full range.
+PRED_Q <- c(0.01, 0.99)
+pred_range <- function(m, v) {
+  q <- quantile(model.frame(m)[[v]], PRED_Q, names = FALSE)
+  seq(q[1], q[2], length.out = 50)
+}
+m2.1a_score_pred <- plot_predictions(
+  m2.1a_score,
+  condition = list(z_review_liberal_vs_conservative_score = pred_range(m2.1a_score, "z_review_liberal_vs_conservative_score"),
+                   "reviewer_type"), re.form = NA,
+  draw = FALSE)
+
+m2.1a_sentiment_pred <- plot_predictions(m2.1a_sentiment,
+                                         condition = list(z_review_liberal_vs_conservative_sentiment = pred_range(m2.1a_sentiment, "z_review_liberal_vs_conservative_sentiment"),
+                                                          "reviewer_type"),
+                                         re.form = NA,
+                                         draw = FALSE)
+
+# space below the lines for the axis-end labels, proportional to the plotted range
+lab_off <- function(pred) 0.18 * diff(range(c(pred$conf.low, pred$conf.high)))
+```
+
+```{r}
+# the models are not needed further
+rm(m2.1a_score, m2.1b_score, m2.1a_sentiment, m2.1b_sentiment, m2.1_models); invisible(gc())
+```
+
+#### Forest plots
+
+```{r}
+# fixed effects only; grey points (no controls) sit 0.3 below their row
+create_lmm_forest_plot <- function(with_controls_tidy, without_controls_tidy, plot_title) {
+
+  plot_dat <- bind_rows(
+    with_controls_tidy %>%
+      filter(effect == "fixed") %>%
+      mutate(model_type = "Controls",
+             y_pos = case_when(
+               str_detect(term, "liberal_vs_conservative") & !str_detect(term, ":") ~ 7,
+               str_detect(term, "liberal_vs_conservative.*:reviewer_typecritics") ~ 6,
+               term == "reviewer_typecritics" ~ 5,
+               str_detect(term, "plot_complexity") ~ 4,
+               str_detect(term, "language_complexity") ~ 3,
+               str_detect(term, "creation_date") ~ 2,
+               term == "(Intercept)" ~ 1
+             )),
+    without_controls_tidy %>%
+      filter(effect == "fixed",
+             term %in% c("z_review_liberal_vs_conservative_score:reviewer_typecritics",
+                         "z_review_liberal_vs_conservative_sentiment:reviewer_typecritics",
+                         "z_review_liberal_vs_conservative_score",
+                         "z_review_liberal_vs_conservative_sentiment",
+                         "reviewer_typecritics",
+                         "(Intercept)")) %>%
+      mutate(model_type = "No Controls",
+             y_pos = case_when(
+               str_detect(term, "liberal_vs_conservative.*:reviewer_typecritics") ~ 5.7,
+               str_detect(term, "liberal_vs_conservative") & !str_detect(term, ":") ~ 6.7,
+               term == "reviewer_typecritics" ~ 4.7,
+               term == "(Intercept)" ~ 0.7
+             ))
+  ) %>%
+    mutate(term_clean = case_when(
+      term == "(Intercept)" ~ "Intercept",
+      str_detect(term, "liberal_vs_conservative_score.*:reviewer_typecritics") ~ "ΔL-C Moral Score ×\nReviewer (Cr vs. Au)",
+      str_detect(term, "liberal_vs_conservative_sentiment.*:reviewer_typecritics") ~ "ΔL-C Moral Sentiment ×\nReviewer (Cr vs. Au)",
+      str_detect(term, "liberal_vs_conservative_score") ~ "ΔL-C Moral Score",
+      str_detect(term, "liberal_vs_conservative_sentiment") ~ "ΔL-C Moral Sentiment",
+      term == "reviewer_typecritics" ~ "Reviewer (Cr vs. Au)",
+      str_detect(term, "plot_complexity") ~ "Plot Complexity",
+      str_detect(term, "language_complexity") ~ "Language Complexity",
+      str_detect(term, "creation_date") ~ "Review Date",
+      TRUE ~ term
+    ),
+    significance = case_when(
+      p.value < 0.001 ~ "***",
+      p.value < 0.01 ~ "**",
+      p.value < 0.05 ~ "*",
+      TRUE ~ ""
+    ))
+
+  ggplot(plot_dat, aes(x = estimate, y = y_pos)) +
+    geom_pointinterval(aes(xmin = conf.low, xmax = conf.high, color = model_type),
+                      size = 5, linewidth = 6, point_size = 3) +
+    geom_text(aes(label = significance, x = conf.low, color = model_type),
+              size = 6, hjust = 1.2, show.legend = FALSE) +
+    geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.6, linewidth = 0.6) +
+    scale_color_manual(values = c("Controls" = "black", "No Controls" = "grey60")) +
+    scale_x_continuous(limits = c(-0.4, 0.4), breaks = seq(-0.4, 0.4, 0.2)) +
+    scale_y_continuous(breaks = unique(plot_dat$y_pos[plot_dat$model_type == "Controls"]),
+                       labels = unique(plot_dat$term_clean[plot_dat$model_type == "Controls"])) +
+    labs(title = plot_title, x = "Estimate", y = "") +
+    theme_clean(scale = 1.1) +
+    theme(legend.title = element_blank())
+}
+```
+
+```{r}
+m2.1_score_forest_plot <- create_lmm_forest_plot(m2.1b_score_tidy, m2.1a_score_tidy, "Rating ~ ΔL-C Moral Score × Reviewer") +
+    theme(legend.position = "none")
+m2.1_sentiment_forest_plot <- create_lmm_forest_plot(m2.1b_sentiment_tidy, m2.1a_sentiment_tidy, "Rating ~ ΔL-C Moral Sentiment × Reviewer") +
+    theme(legend.position = "bottom")
+```
+
+#### Prediction plots
+
+```{r}
+m2.1a_score_plot <- ggplot(m2.1a_score_pred,
+                           aes(x = z_review_liberal_vs_conservative_score,
+                           y = estimate, ymin = conf.low, ymax = conf.high,
+                           color = reviewer_type, fill = reviewer_type)) +
+  geom_lineribbon(alpha = 0.7) +
+  scale_color_manual(values = c("critics" = col_cr_dark, "audience" = col_au_dark)) +
+  scale_fill_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_y_continuous(limits = c(min(m2.1a_score_pred$conf.low) - lab_off(m2.1a_score_pred), NA)) +
+  annotate("text", x = min(m2.1a_score_pred$z_review_liberal_vs_conservative_score), y = min(m2.1a_score_pred$conf.low) - lab_off(m2.1a_score_pred),
+           label = "More conservative",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(m2.1a_score_pred$z_review_liberal_vs_conservative_score), y = min(m2.1a_score_pred$conf.low) - lab_off(m2.1a_score_pred),
+           label = "More liberal",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Rating ~ ΔL-C Moral Score × Reviewer",
+    x = "ΔL-C Moral Score",
+    y = "Predicted Rating",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  theme_clean(scale = 1.1) +
+  theme(legend.position = "none")
+
+m2.1a_sentiment_plot <- ggplot(m2.1a_sentiment_pred,
+                               aes(x = z_review_liberal_vs_conservative_sentiment,
+                               y = estimate, ymin = conf.low, ymax = conf.high,
+                               color = reviewer_type, fill = reviewer_type)) +
+  geom_lineribbon(alpha = 0.7) +
+  scale_color_manual(values = c("critics" = col_cr_dark, "audience" = col_au_dark)) +
+  scale_fill_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_y_continuous(limits = c(min(m2.1a_sentiment_pred$conf.low) - lab_off(m2.1a_sentiment_pred), NA)) +
+  annotate("text", x = min(m2.1a_sentiment_pred$z_review_liberal_vs_conservative_sentiment), y = min(m2.1a_sentiment_pred$conf.low) - lab_off(m2.1a_sentiment_pred),
+           label = "Lib (-), Cons (+)",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(m2.1a_sentiment_pred$z_review_liberal_vs_conservative_sentiment), y = min(m2.1a_sentiment_pred$conf.low) - lab_off(m2.1a_sentiment_pred),
+           label = "Lib (+), Cons (-)",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Rating ~ ΔL-C Moral Sentiment × Reviewer",
+    x = "ΔL-C Moral Sentiment",
+    y = "Predicted Rating",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  theme_clean(scale = 1.1) +
+  theme(legend.position = "bottom")
+```
+
+```{r fig.width=12, fig.height=10, fig.dpi=300}
+m2.lmm.grid <- (m2.1_score_forest_plot / m2.1_sentiment_forest_plot) |
+               (m2.1a_score_plot / m2.1a_sentiment_plot)
+
+m2.lmm.grid <- m2.lmm.grid +
+  plot_layout(widths = c(1, 1)) +
+  plot_annotation(
+    title = "NLP Analysis of Movie Reviews",
+    theme = theme(
+      plot.title = element_text(family = "Roboto Condensed", face = "bold", size = 20, hjust = 0),
+      plot.margin = unit(c(20, 20, 20, 20), "pt")
+    )
+  ) &
+  theme(plot.margin = unit(c(15, 15, 15, 15), "pt"))
+
+m2.lmm.grid
+
+save_figure(m2.lmm.grid, here(fig_dir, "m2.lmm.grid"), width = 12, height = 10)
+```
+
+## Preliminary models: overall (summed) review morality
+
+### Table S6: P2.1 (linear mixed models, review level)
+
+```{r}
+p2.1a_score <- readRDS(here(model_dir, "p2.1a_score.rds"))
+p2.1b_score <- readRDS(here(model_dir, "p2.1b_score.rds"))
+p2.1a_sentiment <- readRDS(here(model_dir, "p2.1a_sentiment.rds"))
+p2.1b_sentiment <- readRDS(here(model_dir, "p2.1b_sentiment.rds"))
+
+p2.1_models <- list(
+  "M.Scores" = p2.1a_score,
+  "M.Scores + Complexity" = p2.1b_score,
+  "M.Sentiment" = p2.1a_sentiment,
+  "M.Sentiment + Complexity" = p2.1b_sentiment)
+```
+
+```{r}
+p2.1_table <- modelsummary(p2.1_models,
+                           title = 'Table S6: Linear Mixed Models: Ratings ~ Σ Review Morality',
+                           coef_map = c("z_review_moral_score_total" = "Σ Moral Score",
+                                        "z_review_moral_sentiment_total"	= "Σ Moral Sentiment",
+                                        "reviewer_typecritics" = "Reviewer (Cr vs. Au)",
+                                        "z_review_moral_score_total:reviewer_typecritics" = "Reviewer (Cr vs. Au) x Σ Moral Score",
+                                        "z_review_moral_sentiment_total:reviewer_typecritics" = "Reviewer (Cr vs. Au) x Σ Moral Sentiment",
+                                        "z_plot_complexity" = "Plot Complexity",
+                                        "z_language_complexity" = "Language Complexity",
+                                        "z_creation_date" = "Review Date",
+                                        "(Intercept)"),
+                           estimate  = "{estimate}{stars} [{conf.low}, {conf.high}]",
+                           statistic = NULL,
+                           conf_level = .95,
+                           stars = c("*" = 0.05, "**" = 0.01, "***" = 0.001),
+                           fmt = 3,
+                           notes = list('p-values: * < .05, ** < .01, *** < .001'),
+                           gof_omit = 'DF|AIC|BIC|Log.Lik.|^F$')
+
+p2.1_table
+save_table(p2.1_table, here(table_dir, "p2.1_table.docx"))
+```
+
+### P2.1 simple slopes by reviewer type
+
+```{r}
+p2.1a_score_slopes <- avg_slopes(p2.1a_score, variables = "z_review_moral_score_total", by = "reviewer_type") %>%
+  as_tibble() %>%
+  mutate(Predictor = "Σ Moral Score")
+p2.1a_sentiment_slopes <- avg_slopes(p2.1a_sentiment, variables = "z_review_moral_sentiment_total", by = "reviewer_type") %>%
+  as_tibble() %>%
+  mutate(Predictor = "Σ Moral Sentiment")
+```
+
+```{r}
+p2.1a_slopes <- bind_rows(p2.1a_score_slopes, p2.1a_sentiment_slopes) %>%
+  select(Predictor,
+         Reviewer = reviewer_type,
+         Estimate = estimate,
+         SE = std.error,
+         p = p.value,
+         "95% CI Low" = conf.low,
+         "95% CI High" = conf.high)
+
+p2.1a_slopes_table <- p2.1a_slopes %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  tt()
+
+p2.1a_slopes_table
+save_table(p2.1a_slopes_table, here(table_dir, "p2.1a_slopes_table.docx"))
+```
+
+### Figure S4
+
+```{r}
+# coefficients
+p2.1a_score_tidy <- tidy(p2.1a_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "p2.1a_score")
+p2.1b_score_tidy <- tidy(p2.1b_score, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "p2.1b_score")
+p2.1a_sentiment_tidy <- tidy(p2.1a_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "p2.1a_sentiment")
+p2.1b_sentiment_tidy <- tidy(p2.1b_sentiment, conf.int = TRUE, conf.level = 0.95) %>%
+  mutate("model" = "p2.1b_sentiment")
+
+# predictions (population level: re.form = NA)
+p2.1a_score_pred <- plot_predictions(
+  p2.1a_score,
+  condition = c("z_review_moral_score_total", "reviewer_type"), re.form = NA,
+  draw = FALSE)
+
+p2.1a_sentiment_pred <- plot_predictions(p2.1a_sentiment, condition = c("z_review_moral_sentiment_total", "reviewer_type"), re.form = NA,
+                                         draw = FALSE)
+```
+
+```{r}
+# the models are not needed further
+rm(p2.1a_score, p2.1b_score, p2.1a_sentiment, p2.1b_sentiment, p2.1_models); invisible(gc())
+```
+
+#### Forest plots
+
+```{r}
+# as above, for the summed morality predictors
+create_lmm_forest_plot_sum <- function(with_controls_tidy, without_controls_tidy, plot_title) {
+
+  plot_dat <- bind_rows(
+    with_controls_tidy %>%
+      filter(effect == "fixed") %>%
+      mutate(model_type = "Controls",
+             y_pos = case_when(
+               str_detect(term, "moral") & !str_detect(term, ":") ~ 7,
+               str_detect(term, "moral.*:reviewer_typecritics") ~ 6,
+               term == "reviewer_typecritics" ~ 5,
+               str_detect(term, "plot_complexity") ~ 4,
+               str_detect(term, "language_complexity") ~ 3,
+               str_detect(term, "creation_date") ~ 2,
+               term == "(Intercept)" ~ 1
+             )),
+    without_controls_tidy %>%
+      filter(effect == "fixed",
+             term %in% c("z_review_moral_score_total:reviewer_typecritics",
+                         "z_review_moral_sentiment_total:reviewer_typecritics",
+                         "z_review_moral_score_total",
+                         "z_review_moral_sentiment_total",
+                         "reviewer_typecritics",
+                         "(Intercept)")) %>%
+      mutate(model_type = "No Controls",
+             y_pos = case_when(
+               str_detect(term, "moral.*:reviewer_typecritics") ~ 5.7,
+               str_detect(term, "moral") & !str_detect(term, ":") ~ 6.7,
+               term == "reviewer_typecritics" ~ 4.7,
+               term == "(Intercept)" ~ 0.7
+             ))
+  ) %>%
+    mutate(term_clean = case_when(
+      term == "(Intercept)" ~ "Intercept",
+      str_detect(term, "moral_score.*:reviewer_typecritics") ~ "Σ Moral Score ×\nReviewer (Cr vs. Au)",
+      str_detect(term, "moral_sentiment.*:reviewer_typecritics") ~ "Σ Moral Sentiment ×\nReviewer (Cr vs. Au)",
+      str_detect(term, "moral_score") ~ "Σ Moral Score",
+      str_detect(term, "moral_sentiment") ~ "Σ Moral Sentiment",
+      term == "reviewer_typecritics" ~ "Reviewer (Cr vs. Au)",
+      str_detect(term, "plot_complexity") ~ "Plot Complexity",
+      str_detect(term, "language_complexity") ~ "Language Complexity",
+      str_detect(term, "creation_date") ~ "Review Date",
+      TRUE ~ term
+    ),
+    significance = case_when(
+      p.value < 0.001 ~ "***",
+      p.value < 0.01 ~ "**",
+      p.value < 0.05 ~ "*",
+      TRUE ~ ""
+    ))
+
+  ggplot(plot_dat, aes(x = estimate, y = y_pos)) +
+    geom_pointinterval(aes(xmin = conf.low, xmax = conf.high, color = model_type),
+                       size = 5, linewidth = 6, point_size = 3) +
+    geom_text(aes(label = significance, x = conf.low, color = model_type),
+              size = 6, hjust = 1.2, show.legend = FALSE) +
+    geom_vline(xintercept = 0, linetype = "dashed", alpha = 0.6, linewidth = 0.6) +
+    scale_color_manual(values = c("Controls" = "black", "No Controls" = "grey60")) +
+    scale_x_continuous(limits = c(-0.4, 0.4), breaks = seq(-0.4, 0.4, 0.2)) +
+    scale_y_continuous(breaks = unique(plot_dat$y_pos[plot_dat$model_type == "Controls"]),
+                       labels = unique(plot_dat$term_clean[plot_dat$model_type == "Controls"])) +
+    labs(title = plot_title, x = "Estimate", y = "") +
+    theme_clean(scale = 1.1) +
+    theme(legend.title = element_blank())
+}
+```
+
+```{r}
+p2.1_score_forest_plot <- create_lmm_forest_plot_sum(p2.1b_score_tidy, p2.1a_score_tidy, "Rating ~ Σ Moral Score × Reviewer") +
+  theme(legend.position = "none")
+p2.1_sentiment_forest_plot <- create_lmm_forest_plot_sum(p2.1b_sentiment_tidy, p2.1a_sentiment_tidy, "Rating ~ Σ Moral Sentiment × Reviewer") +
+  theme(legend.position = "bottom")
+```
+
+#### Prediction plots
+
+```{r}
+p2.1a_score_plot <- p2.1a_score_pred %>%
+  ggplot(aes(x = z_review_moral_score_total,
+             y = estimate, ymin = conf.low, ymax = conf.high,
+             color = reviewer_type, fill = reviewer_type)) +
+  geom_lineribbon(alpha = 0.7) +
+  scale_color_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_fill_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_y_continuous(limits = c(min(p2.1a_score_pred$conf.low) - 0.05, NA)) +
+  annotate("text", x = min(p2.1a_score_pred$z_review_moral_score_total), y = min(p2.1a_score_pred$conf.low - 0.05),
+           label = "Less moral",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(p2.1a_score_pred$z_review_moral_score_total), y = min(p2.1a_score_pred$conf.low - 0.05),
+           label = "More moral",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Rating ~ Σ Moral Score × Reviewer",
+    x = "Σ Moral Score",
+    y = "Predicted Rating",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  theme_clean(scale = 1.1) +
+  theme(legend.position = "none")
+
+p2.1a_sentiment_plot <- p2.1a_sentiment_pred %>%
+  ggplot(aes(x = z_review_moral_sentiment_total,
+             y = estimate, ymin = conf.low, ymax = conf.high,
+             color = reviewer_type, fill = reviewer_type)) +
+  geom_lineribbon(alpha = 0.7) +
+  scale_color_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_fill_manual(values = c("critics" = col_cr_light, "audience" = col_au_light)) +
+  scale_y_continuous(limits = c(min(p2.1a_sentiment_pred$conf.low) - 0.05, NA)) +
+  annotate("text", x = min(p2.1a_sentiment_pred$z_review_moral_sentiment_total), y = min(p2.1a_sentiment_pred$conf.low - 0.05),
+           label = "Negative (-)",
+           size = 5, color = "black", hjust = 0) +
+  annotate("text", x = max(p2.1a_sentiment_pred$z_review_moral_sentiment_total), y = min(p2.1a_sentiment_pred$conf.low - 0.05),
+           label = "Positive (+)",
+           size = 5, color = "black", hjust = 1) +
+  labs(
+    title = "Rating ~ Σ Moral Sentiment × Reviewer",
+    x = "Σ Moral Sentiment",
+    y = "Predicted Rating",
+    color = "Reviewer",
+    fill = "Reviewer"
+  ) +
+  theme_clean(scale = 1.1) +
+  theme(legend.position = "bottom")
+```
+
+```{r fig.width=12, fig.height=10, fig.dpi=300}
+p2.lmm.grid <- (p2.1_score_forest_plot / p2.1_sentiment_forest_plot) |
+  (p2.1a_score_plot / p2.1a_sentiment_plot)
+
+p2.lmm.grid <- p2.lmm.grid +
+  plot_layout(widths = c(1, 1)) +
+  plot_annotation(
+    title = "NLP Analysis of Movie Reviews",
+    theme = theme(
+      plot.title = element_text(family = "Roboto Condensed", face = "bold", size = 20, hjust = 0),
+      plot.margin = unit(c(20, 20, 20, 20), "pt")
+    )
+  ) &
+  theme(plot.margin = unit(c(15, 15, 15, 15), "pt"))
+
+p2.lmm.grid
+
+save_figure(p2.lmm.grid, here(fig_dir, "p2.lmm.grid"), width = 12, height = 10)
+```

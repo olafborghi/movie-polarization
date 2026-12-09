@@ -1,0 +1,5 @@
+"Predictor","Reviewer","Estimate","SE","p","95% CI Low","95% CI High"
+"Σ Moral Score","audience","0.029","0.007","0.000","0.014","0.043"
+"Σ Moral Score","critics","0.001","0.009","0.914","-0.017","0.019"
+"Σ Moral Sentiment","audience","-0.011","0.008","0.146","-0.026","0.004"
+"Σ Moral Sentiment","critics","-0.022","0.010","0.032","-0.041","-0.002"
