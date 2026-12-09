@@ -20,13 +20,12 @@ The run takes about one hour on a recent laptop and needs 16 GB of memory. It wr
 
 The analyses start from two data files with derived scores. The notebooks in `python/` document how these files were produced. They cannot be re-run from this repository alone, because some of their inputs cannot be shared.
 
-## What is not included
+## Data that can't be shared
 
-- **Movie transcripts.** They come from a licensed corpus and cannot be redistributed.
-- **Review texts and reviewer names.** Only ratings, dates and scores derived from the texts are shared.
+- **Movie transcripts.** These come from a licensed corpus and cannot be redistributed.
+- **Review texts and reviewer names.** These come from Rotten Tomatoes, so only ratings, dates and scores derived from the texts are shared.
 - **Character-level cast information.** It lists named actors with an inferred gender and ethnicity. Only scores per movie are shared.
 - **Steps without code.** The moral language scores were computed in the LIWC-22 desktop application, and a few preparation steps have no script. `python/README.md` lists them.
-- **Items of the paper without analysis code.** These are Table 1, Table S12, Figures S1, S7 and S9 and the word clouds of Figure 1.
 
 ## References
 

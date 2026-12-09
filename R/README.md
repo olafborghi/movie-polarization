@@ -52,8 +52,6 @@ Rscript run_all.R
 | `06a_followup_models.qmd` | Follow-up models of ratings by reviewer type and movie complexity. |
 | `_helpers.R` | Settings, fonts, plot themes and functions for saving tables and figures. Sourced by every script. |
 
-Model names are built as follows. The letter gives the type of model. Models named `m` are the preregistered models, which use the difference between liberal and conservative moral foundations or the cast diversity scores. Models named `p` are additional models, most of which use the sum across all five foundations. Models named `r` are robustness models and models named `f` are follow-up models. The first number is the hypothesis. The second number separates groups of models within a hypothesis, for example `m1.1` for the movie-level models and `m1.2` for the review-level models of hypothesis 1. The suffix `a` marks a model without complexity covariates and `b` a model with them. `_score` and `_sentiment` refer to the two moral language measures.
-
 ## Outputs
 
 | Location | Content |
